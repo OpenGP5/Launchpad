@@ -2,7 +2,7 @@
 // never probed as Valeton's firmware, never flashed.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { find, isBluetooth, isOpenPort, flash, options, MODE_OPEN } from "../src/lib/gp5flash.js";
+import { find, isBluetooth, isOpenPort, isPedalPort, flash, options, MODE_OPEN } from "../src/lib/gp5flash.js";
 
 const ports = (names, opened = []) => ({
   async names() { return names; },
@@ -22,6 +22,15 @@ test("the Bluetooth port is the open firmware, and USB wins when both are there"
   assert.deepEqual(await find(ports(["OpenGP5 Bluetooth", "OpenGP5"])), ["OpenGP5", MODE_OPEN]);
   assert.deepEqual(await find(ports(["OpenGP5 Bluetooth"])), ["OpenGP5 Bluetooth", MODE_OPEN]);
   assert.deepEqual(await find(ports(["Focusrite Bluetooth"])), [null, null]);
+});
+
+test("a GP-50 is never taken for a GP-5 (jopdorp, OpenGP5 #9)", async () => {
+  for (const n of ["GP-50", "GP-50 2", "GP-50:GP-50 MIDI 1 20:0", "MIDIIN2 (GP-50)", "GP-50 Bluetooth"])
+    assert.ok(!isOpenPort(n) && !isPedalPort(n), n);
+  for (const n of ["GP-5", "GP-5 2", "GP-5:GP-5 MIDI 1 16:0", "OpenGP5", "GP-5 Open FW 1"]) assert.ok(isPedalPort(n), n);
+  const opened = [];
+  assert.deepEqual(await find(ports(["GP-50", "GP-50 Bluetooth"], opened)), [null, null]);
+  assert.deepEqual(opened, []);                                       // not even opened to ask
 });
 
 test("bluetoothFirst (testing, USB-powered pedal): the Bluetooth port wins over USB", async () => {
