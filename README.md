@@ -19,6 +19,8 @@
 Launchpad connects to the pedal over USB and shows the tools that fit what it runs: Valeton's own firmware, or any
 firmware built on [OpenGP5](https://github.com/OpenGP5/OpenGP5).
 
+<p align="center"><img src="docs/tones-nam-dark.webp" alt="The Tones page with NAM Loader: seven captures with their IRs, one capture's input level, gate and EQ, and the pedal drawn with its screen" width="820"></p>
+
 | Page | What you do there | Works with |
 |---|---|---|
 | **Home** | See what the pedal runs and what's on it | every firmware |
@@ -34,6 +36,17 @@ firmware built on [OpenGP5](https://github.com/OpenGP5/OpenGP5).
 > [!NOTE]
 > **Before you flash.** Flashing custom firmware can go wrong. Read
 > [Before you flash](https://opengp5.github.io/docs/get-started/safety/) first.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/presets-dreamcatcher-light.webp" alt="Dreamcatcher's presets, edited live: named presets and every setting as a knob (light theme)"></td>
+    <td width="50%"><img src="docs/flash-dark.webp" alt="The Flash page: the firmwares that come with Launchpad, the catalog, your own file or Valeton's"></td>
+  </tr>
+  <tr>
+    <td align="center">Dreamcatcher's presets, live (light theme)</td>
+    <td align="center">Flashing a firmware</td>
+  </tr>
+</table>
 
 ## Download
 
