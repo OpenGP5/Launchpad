@@ -13,6 +13,23 @@ const L = { ctx: null, vals: null, texts: new Map(), local: new Map(), queue: ne
 const desc = (ctx) => ctx.state.params?.desc || [];
 const shown = (d) => !(d.flags & FLAG.HIDDEN);
 const frac = (d, v) => (d.max > d.min ? (v - d.min) / (d.max - d.min) : 0);
+// a number with its own text and only a few values (a TYPE setting): a row of buttons, like a choice
+const stepped = (d) => !d.choices && d.unit === UNIT.CUSTOM && d.max - d.min + 1 <= 12;
+// Groups named after a stepped setting's values (e.g. "Room" and "Hall" groups for a TYPE setting): only the chosen
+// one is shown. Returns the set of group names to hide.
+function hiddenGroups(ds) {
+  const hide = new Set();
+  if (!L.vals) return hide;
+  for (const d of ds.filter((x) => stepped(x) && shown(x))) {
+    const names = []; for (let v = d.min; v <= d.max; v++) names.push(L.texts.get(`${d.id}:${v}`));
+    if (names.some((n) => n === undefined)) continue;
+    const groups = new Set(ds.map((x) => x.group));
+    if (names.filter((n) => groups.has(n)).length < 2) continue;
+    const cur = L.texts.get(`${d.id}:${L.vals[d.id]}`);
+    for (const n of names) if (n !== cur && groups.has(n)) hide.add(n);
+  }
+  return hide;
+}
 function text(d, v) {
   if (d.unit === UNIT.CUSTOM && !d.choices) return L.texts.get(`${d.id}:${v}`) ?? String(v);
   return formatValue(d, v);
@@ -28,12 +45,17 @@ export default {
     const head = ctx.banner("w-mods", "adjustments-horizontal", "Live", "", { chips });
     if (!ds.length) return head + `<section class="card"><p class="muted">This firmware describes no settings.</p></section>`;
     const groups = [];
-    for (const d of ds.filter(shown)) { let g = groups.find((x) => x.name === d.group); if (!g) groups.push(g = { name: d.group, items: [] }); g.items.push(d); }
+    const hide = hiddenGroups(ds);
+    L.hidden = [...hide].sort().join("|");
+    for (const d of ds.filter(shown)) { if (hide.has(d.group)) continue; let g = groups.find((x) => x.name === d.group); if (!g) groups.push(g = { name: d.group, items: [] }); g.items.push(d); }
     const control = (d) => {
       const v = L.vals ? L.vals[d.id] : d.def, ro = d.flags & FLAG.READONLY;
       if (ro) return `<div class="dck" data-p="${d.id}"><div class="live-ro" data-v>${esc(L.vals ? text(d, v) : "…")}</div><span class="dck-name">${esc(d.name)}</span></div>`;
-      if (d.choices) return `<div class="dck live-choice" data-p="${d.id}"><div class="seg" role="radiogroup" aria-label="${esc(d.name)}">${d.choices.map((c, i) =>
-        `<button type="button" role="radio" aria-checked="${i === v}" tabindex="${i === v ? 0 : -1}" data-val="${i}">${esc(c)}</button>`).join("")}</div><span class="dck-name">${esc(d.name)}</span></div>`;
+      if (d.choices || stepped(d)) {
+        const opts = d.choices ? d.choices.map((c, i) => [i, c]) : Array.from({ length: d.max - d.min + 1 }, (_, i) => [d.min + i, L.texts.get(`${d.id}:${d.min + i}`) ?? String(d.min + i)]);
+        return `<div class="dck live-choice" data-p="${d.id}"><div class="seg" role="radiogroup" aria-label="${esc(d.name)}">${opts.map(([val, c]) =>
+          `<button type="button" role="radio" aria-checked="${val === v}" tabindex="${val === v ? 0 : -1}" data-val="${val}">${esc(c)}</button>`).join("")}</div><span class="dck-name">${esc(d.name)}</span></div>`;
+      }
       const f = frac(d, v);
       return `<div class="dck" data-p="${d.id}">
         <div class="dck-knob" role="slider" tabindex="0" aria-label="${esc(d.name)}" aria-valuemin="${d.min}" aria-valuemax="${d.max}" aria-valuenow="${v}"
@@ -90,9 +112,14 @@ function showError(msg) {
 
 // pull custom texts for the values on screen (GP5_U_CUSTOM: the firmware formats them)
 async function fetchTexts(ds) {
-  const want = ds.filter((d) => shown(d) && d.unit === UNIT.CUSTOM && !d.choices && L.vals && !L.texts.has(`${d.id}:${L.vals[d.id]}`));
+  const want = [];
+  for (const d of ds.filter((x) => shown(x) && x.unit === UNIT.CUSTOM && !x.choices && L.vals)) {
+    const vs = stepped(d) ? Array.from({ length: d.max - d.min + 1 }, (_, i) => d.min + i) : [L.vals[d.id]];   // a row of buttons: every value's text
+    for (const v of vs) if (!L.texts.has(`${d.id}:${v}`)) want.push([d, v]);
+  }
   if (!want.length) return false;
-  await L.ctx.linkQuiet(async (link) => { for (const d of want) { const t = await valueText(link, d.id, L.vals[d.id]); L.texts.set(`${d.id}:${L.vals[d.id]}`, t ?? String(L.vals[d.id])); } }).catch(() => null);
+  L.steppedNew = want.some(([d]) => stepped(d));
+  await L.ctx.linkQuiet(async (link) => { for (const [d, v] of want) { const t = await valueText(link, d.id, v); L.texts.set(`${d.id}:${v}`, t ?? String(v)); } }).catch(() => null);
   if (L.texts.size > 2000) L.texts.clear();
   return true;
 }
@@ -125,7 +152,9 @@ async function read(force = false, rerender = false) {
   const presetsChanged = JSON.stringify(got.presets) !== JSON.stringify(L.presets);
   L.presets = got.presets;
   const textsNew = await fetchTexts(ds);
-  if (first || rerender || presetsChanged) {
+  const groupsChanged = [...hiddenGroups(ds)].sort().join("|") !== L.hidden;      // TYPE changed: other groups show
+  const labelsNew = textsNew && L.steppedNew; L.steppedNew = false;       // a row of buttons got its words
+  if (first || rerender || presetsChanged || groupsChanged || labelsNew) {
     if (!document.activeElement?.matches?.("[data-name]")) { ctx.render(); return; }
   }
   if (textsNew || !first) refresh();
@@ -151,6 +180,7 @@ function set(d, x) {
   refresh();
   L.queue.set(d.id, x);
   if (!L.sending) flush();
+  if (stepped(d) && [...hiddenGroups(desc(L.ctx))].sort().join("|") !== L.hidden) L.ctx.render();   // another type: its own settings
 }
 
 function wire(root, box) {
@@ -159,9 +189,9 @@ function wire(root, box) {
   box.querySelectorAll("[data-val]").forEach((b) => {
     b.onclick = () => set(d, +b.dataset.val);
     b.onkeydown = (e) => {
-      const n = d.choices.length, i = +b.dataset.val, to = { ArrowRight: i + 1, ArrowDown: i + 1, ArrowLeft: i - 1, ArrowUp: i - 1 }[e.key];
+      const n = d.max - d.min + 1, i = +b.dataset.val - d.min, to = { ArrowRight: i + 1, ArrowDown: i + 1, ArrowLeft: i - 1, ArrowUp: i - 1 }[e.key];
       if (to === undefined) return;
-      e.preventDefault(); const j = (to + n) % n; set(d, j); box.querySelector(`[data-val="${j}"]`)?.focus();
+      e.preventDefault(); const j = d.min + (to + n) % n; set(d, j); box.querySelector(`[data-val="${j}"]`)?.focus();
     };
   });
   const knob = box.querySelector(".dck-knob");

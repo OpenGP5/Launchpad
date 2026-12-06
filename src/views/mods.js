@@ -13,12 +13,12 @@ const changed = (p) => { const a = raw(p.before), b = raw(p.after); return a.fil
 
 function card(ctx, m, fromFile) {
   const { esc, icon, state } = ctx, ready = m.status !== "research";
-  const changes = ready ? m.patches.length : 0, bytes = m.patches.reduce((n, p) => n + changed(p), 0);
+  const changes = ready && !m.make ? m.patches.length : 0, bytes = m.make ? 0 : m.patches.reduce((n, p) => n + changed(p), 0);
   return `<section class="card w-mods"><div class="stack">
     <div class="card-head" style="margin-bottom:0"><h2>${icon("puzzle", 18)} ${esc(m.title)}</h2>
       <span class="row" style="gap:6px">${m.status === "untested" ? '<span class="pill">not yet tested on a pedal</span>' : ""}<span class="pill world">${ready ? `for Valeton V${esc(m.base)}` : "in research"}</span></span></div>
     ${m.summary ? `<p class="muted">${esc(m.summary)}</p>` : ""}
-    ${ready ? `<p class="faint" style="font-size:12.5px">${fromFile ? `From a file${m.author ? ` by ${esc(m.author)}` : ""} · ` : ""}${changes} change${changes === 1 ? "" : "s"}, ${bytes} byte${bytes === 1 ? "" : "s"}</p>` : ""}
+    ${m.make ? `<p class="faint" style="font-size:12.5px">Made from your own firmware file when you install it</p>` : ready ? `<p class="faint" style="font-size:12.5px">${fromFile ? `From a file${m.author ? ` by ${esc(m.author)}` : ""} · ` : ""}${changes} change${changes === 1 ? "" : "s"}, ${bytes} byte${bytes === 1 ? "" : "s"}</p>` : ""}
     ${fromFile ? `
       ${m.patches.some((p) => p.note) ? `<ul class="muted" style="font-size:12.5px;margin:0 0 0 18px">${m.patches.filter((p) => p.note).slice(0, 8).map((p) => `<li>${esc(SECTION[p.section])} @ 0x${p.offset.toString(16)}: ${esc(p.note)}</li>`).join("")}</ul>` : ""}
       <div class="note warn">${icon("alert-triangle", 16)}<span>A mod file can change anything in the firmware it patches. Only install mods from people you trust. Recovery always works: hold the foot switch and PARA while plugging in.</span></div>` : ""}

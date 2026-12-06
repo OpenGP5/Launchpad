@@ -12,6 +12,10 @@ int gp5_flash_program(uint32_t addr, const uint32_t *src, unsigned len);
 int gp5_flash_erase(uint32_t addr) { memset(flash + (addr - GP5_FLASH_STORE), 0xFF, GP5_FLASH_SECTOR); return 0; }
 int gp5_flash_program(uint32_t addr, const uint32_t *src, unsigned len)
 { unsigned i, off = addr - GP5_FLASH_STORE; for (i = 0; i < len; i++) flash[off + i] &= ((const uint8_t *)src)[i]; return 0; }
+/* the platform's background erase (1.1): done at once here */
+int gp5_flash_erase_begin(uint32_t addr, uint32_t budget_us) { (void)budget_us; return gp5_flash_erase(addr); }
+int gp5_flash_service(uint32_t budget_us) { (void)budget_us; return 0; }
+uint32_t gp5_flash_pending(void) { return 0; }
 int main(void)
 {
     unsigned id, len, seed, i; uint8_t d[1024];

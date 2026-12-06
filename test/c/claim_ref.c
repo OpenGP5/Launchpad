@@ -11,6 +11,10 @@ static uint8_t flash[0x200000];
 #define FILE_PTR(a)  ((const uint8_t *)&flash[(a)])
 int gp5_flash_erase(uint32_t addr) { memset(flash + addr, 0xFF, 0x1000); return 0; }
 int gp5_flash_program(uint32_t addr, const uint32_t *src, unsigned len) { unsigned i; for (i = 0; i < len; i++) flash[addr + i] &= ((const uint8_t *)src)[i]; return 0; }
+/* the platform's background erase (1.1): done at once here */
+int gp5_flash_erase_begin(uint32_t addr, uint32_t budget_us) { (void)budget_us; return gp5_flash_erase(addr); }
+int gp5_flash_service(uint32_t budget_us) { (void)budget_us; return 0; }
+uint32_t gp5_flash_pending(void) { return 0; }
 static const char *name = "nam";
 const char *fw_name(void) { return name; }
 #include "gp5_store.c"                  /* the platform's own (-I its nds32 folder) */

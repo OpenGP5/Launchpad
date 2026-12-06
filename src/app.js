@@ -8,6 +8,7 @@ flashOptions.bluetoothFirst = !!window.launchpad?.bluetoothFirst;
 import { locate, identify, readStore, readControls, readDirect, setDirect, paramsRead, MODE_OPEN, MODE_STOCK, MODE_LOADER, MODE_SILENT } from "./lib/device.js";
 import { readBank, dspCaptureCrc } from "./lib/gp5nam.js";
 import { readToneFiles, namLayout, readToneRecord, toneIrs } from "./lib/namfiles.js";
+import { readNamPresets } from "./lib/nampresets.js";
 import { listPresets, currentPreset, firmwareConstant, readGlobals, OUTPUT_LEVEL } from "./lib/stockpresets.js";
 import { latest, IDS, DC, decodeDreamcatcher } from "./lib/gp5store.js";
 import { icon } from "./lib/icons.js";
@@ -191,6 +192,7 @@ const ctx = {
       const t = await readToneFiles(link, layout);
       state.nam = { bank: t.bank, cabs: t.cabs, legacy: t.legacy, files: true, layout, free: t.dir.freeSectors };
       if (layout.irBank) { state.nam.entries = await readToneRecord(link); state.nam.irs = toneIrs(state.nam.entries, t.bank, t.cabs); }   // each slot's settings, and the IR it plays
+      if (layout.irBank) state.nam.presets = await readNamPresets(link).catch(() => null);   // NAM Loader 1.5: presets (null before)
     }
     else state.nam = { bank: await readBank(link), legacy: [], files: false };
     state.nam.playing = await dspCaptureCrc(link);

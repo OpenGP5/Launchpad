@@ -2,18 +2,18 @@
  {
   "file": "GP-5_dreamcatcher.bin",
   "title": "Dreamcatcher",
-  "description": "Ambient looper, glitch delay with grains and pitch shifting, and reverb, free or in time with a tempo. 8 presets, Bluetooth MIDI, USB audio. Source: github.com/OpenGP5/Dreamcatcher.",
-  "version": "v1.5.0 (OpenGP5 1.0.0)",
-  "sha256": "2e1cfcfa395d5016839a567acbbe1cf3b483665dd0c351f3d2ea71d0c62895c9",
+  "description": "Ambient looper, glitch delay with grains and pitch shifting, and reverb, free or in time with a tempo. 8 presets, a tuner, Bluetooth MIDI, USB audio. Source: github.com/OpenGP5/Dreamcatcher.",
+  "version": "v1.6.0 (OpenGP5 1.1.0)",
+  "sha256": "5474980dd0836f9fde3d52b7f7fde2906fd6bb676c222be2858bdd8a11dabcbd",
   "world": "w-dream",
   "id": "dreamcatcher"
  },
  {
   "file": "GP-5_nam-loader.bin",
   "title": "NAM Loader",
-  "description": "Plays NAM A2 captures at 48 kHz with an input and output level, a noise gate and EQ each, and any of 12 cab IRs; USB audio. 30 slots, filled from the Tones page.",
-  "version": "v1.4.0 (OpenGP5 1.0.0)",
-  "sha256": "7e9099c008e69680d42acbdf02067235362375880d82db95df67e11d9f85db60",
+  "description": "Plays NAM A2 captures at 48 kHz with an input and output level, a noise gate and EQ each, and any of 12 cab IRs; 8 presets, a tuner, USB audio. 30 slots, filled from the Tones page.",
+  "version": "v1.5.0 (OpenGP5 1.1.0)",
+  "sha256": "3414f06de270a0c21eea08e353bf1823c8836bddb7c3c5c9f5d133d0f4e33af6",
   "world": "w-nam",
   "id": "nam"
  }

@@ -99,15 +99,19 @@ export function stockVersion(imageBytes) {
 // Check a stock image for a mod and build the sections to flash: [[type, data]] plus a readable plan.
 // Throws ModError with a plain reason; nothing is changed unless every check passes.
 export function buildMod(imageBytes, mod) {
-  if (mod.status === "research" || !mod.patches.length) throw new ModError(`"${mod.title}" isn't ready to install yet.`);
+  if (mod.status === "research" || !(mod.make || mod.patches.length)) throw new ModError(`"${mod.title}" isn't ready to install yet.`);
   let sections;
   try { sections = inspect(imageBytes).sections; } catch { throw new ModError("That file isn't a GP-5 firmware image."); }
   const want = STOCK[mod.base];
   if (!want) throw new ModError(`Launchpad doesn't know Valeton's firmware V${mod.base}.`);
   if (stockVersion(imageBytes) !== mod.base) throw new ModError(`That isn't Valeton's original firmware V${mod.base} (the mod is made for exactly that version, unchanged).`);
   const out = new Map(sections.filter(([t]) => t in PATCHABLE_TYPES).map(([t, d]) => [t, Uint8Array.from(d)]));
+  let patches = mod.patches;
+  if (mod.make) {
+    try { patches = mod.make(out.get(SECTIONS.app)); } catch (e) { throw new ModError(`"${mod.title}" couldn't be made from that file: ${e.message}.`); }
+  }
   const plan = [];
-  for (const [i, p] of mod.patches.entries()) {
+  for (const [i, p] of patches.entries()) {
     const d = out.get(p.section), before = asBytes(p.before), after = asBytes(p.after);
     if (!d || before.length !== after.length || p.offset + before.length > d.length) throw new ModError(`Change ${i + 1} doesn't fit the image.`);
     if (p.offset < BOOT_PATH[p.section]) throw new ModError(`Change ${i + 1} touches start-up code, which mods must leave alone.`);
@@ -117,11 +121,11 @@ export function buildMod(imageBytes, mod) {
   // patches may not overlap (a later one would check bytes an earlier one already changed)
   const spans = plan.map((p) => [p.section, p.offset, p.offset + p.length]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   for (let i = 1; i < spans.length; i++) if (spans[i][0] === spans[i - 1][0] && spans[i][1] < spans[i - 1][2]) throw new ModError("Two of the mod's changes overlap.");
-  for (const p of mod.patches) out.get(p.section).set(asBytes(p.after), p.offset);
-  const errs = [...(mod.patches.some((p) => p.section === SECTIONS.app) ? checkApp(out.get(SECTIONS.app)) : []),
-                ...(mod.patches.some((p) => p.section === SECTIONS.dsp) ? checkDsp(out.get(SECTIONS.dsp)) : [])];
+  for (const p of patches) out.get(p.section).set(asBytes(p.after), p.offset);
+  const errs = [...(patches.some((p) => p.section === SECTIONS.app) ? checkApp(out.get(SECTIONS.app)) : []),
+                ...(patches.some((p) => p.section === SECTIONS.dsp) ? checkDsp(out.get(SECTIONS.dsp)) : [])];
   if (errs.length) throw new ModError("The modded firmware wouldn't start: " + errs.join("; "));
-  const touched = new Set(mod.patches.map((p) => p.section));
+  const touched = new Set(patches.map((p) => p.section));
   // sections: only what the mod changes (for a pedal already on Valeton's firmware); all: the whole image with
   // the mod in it (for a pedal running anything else: its DSP needs Valeton's sections back too)
   return { sections: [...out].filter(([t]) => touched.has(t)), all: sections.map(([t, d]) => [t, out.get(t) ?? d]),

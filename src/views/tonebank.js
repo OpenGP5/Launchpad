@@ -3,7 +3,8 @@
 // slot picked, or the first free one), then the details of the one picked: play it on the pedal (1.3.1), rename,
 // replace, remove, its IR, and its gate and EQ (folded at the bottom). Settings of the capture playing go live
 // (parameters); of any other, into the firmware's settings record (namfiles.js setToneEntry). Drop a .nam or a .wav
-// anywhere on the page to add it. Earlier NAM Loaders keep the older page (tones.js).
+// anywhere on the page to add it. Earlier NAM Loaders keep the older page (tones.js). NAM Loader 1.5 adds a third tab,
+// Presets: the 8 presets the foot switch steps through (capture, IR and tone each), and what bypass sounds like.
 import { convertNam, NotA2 } from "../lib/gp5nam.js";
 import { putToneFile, emptyToneFile, putCabFile, removeCabFile, shrinkCabs, relevelCabs, setToneEntry, toneEntry, playSlot, renameCapture,
          renameCab, NAM_P, IRS } from "../lib/namfiles.js";
@@ -11,6 +12,8 @@ import { decodeIr, makeCabFile, CAB_TAPS, CAB_RATE } from "../lib/cabir.js";
 import { paramSet, paramsRead } from "../lib/device.js";
 import { TONE_KNOBS, toneShown, readLevels } from "./namtone.js";
 import { TONE_DEFAULT } from "../lib/namfiles.js";
+import { loadPreset, savePreset, renamePreset } from "../lib/params.js";
+import { readNamPresets, setBypassMuted } from "../lib/nampresets.js";
 
 const two = (i) => String(i + 1).padStart(2, "0");
 const ms = (n) => `${Math.round((n / CAB_RATE) * 1000)} ms`;
@@ -28,9 +31,9 @@ function levels(c) {                                   // what the two switches 
   return a.join(" · ");
 }
 
-// tab: "caps" | "irs" (the toggle); sel / irSel: the slot picked (filled or empty); cap / ir: a file to add;
+// tab: "caps" | "irs" | "pre" (the toggle); preSel: the preset picked; sel / irSel: the slot picked (filled or empty); cap / ir: a file to add;
 // mode: null | "rename"; vals: the knobs of the capture shown; live: the pedal's last answer
-const B = { tab: "caps", sel: null, irSel: null, cap: null, capErr: null, ir: null, irErr: null, mode: null, result: null,
+const B = { tab: "caps", sel: null, irSel: null, preSel: null, cap: null, capErr: null, ir: null, irErr: null, mode: null, result: null,
             addResult: null, progress: null, converting: false, vals: null, valsFor: null, live: null, timer: null, ctx: null,
             drag: -1, sending: false, queue: new Map(), local: [0, 0, 0, 0, 0, 0], levels: null, saveTimer: null, convOpen: false, eqOpen: false };
 
@@ -53,17 +56,18 @@ export function renderBank(ctx) {
     chips: [`${used} of ${bank.length} captures`, `${irsUsed} of ${IRS} IRs`, ...(nam.free !== undefined ? [`${nam.free * 4} KB free`] : [])],
   });
   const legacy = nam.legacy?.length ? `<div class="note warn" style="margin-bottom:var(--gap)">${icon("info-circle", 16)}<span>${nam.legacy.length} capture${nam.legacy.length === 1 ? " is" : "s are"} in the old storage. Send ${nam.legacy.length === 1 ? "it" : "them"} again to keep ${nam.legacy.length === 1 ? "it" : "them"}.</span></div>` : "";
-  const caps = B.tab === "caps";
+  if (B.tab === "pre" && !nam.presets) B.tab = "caps";
+  const caps = B.tab === "caps", pre = B.tab === "pre", pr = nam.presets;
   const sw = (id, label, n, max) => `<button type="button" role="tab" aria-selected="${B.tab === id}" aria-controls="tb-list" tabindex="${B.tab === id ? 0 : -1}"
       data-tab="${id}">${label} <span class="tb-count">${n}/${max}</span></button>`;
   return head + legacy + `<div class="tb-grid w-nam" id="tb-panel">
     <section class="card tb-left">
-      <div class="tb-toggle" role="tablist" aria-label="Show">${sw("caps", "NAM", used, bank.length)}${sw("irs", "IR", irsUsed, IRS)}</div>
-      ${caps ? capsList(ctx) : irsList(ctx)}
+      <div class="tb-toggle" role="tablist" aria-label="Show">${sw("caps", "NAM", used, bank.length)}${sw("irs", "IR", irsUsed, IRS)}${pr ? sw("pre", "Presets", pr.used.filter(Boolean).length, pr.count) : ""}</div>
+      ${pre ? presetsList(ctx) : caps ? capsList(ctx) : irsList(ctx)}
     </section>
     <div class="tb-right">
-      <section class="card tb-addcard">${caps ? addCap(ctx) : addIr(ctx)}</section>
-      <section class="card tb-detail" aria-live="polite">${caps ? capDetail(ctx) : irDetail(ctx)}</section>
+      <section class="card tb-addcard" ${pre ? 'style="flex:none"' : ""}>${pre ? footCard(ctx) : caps ? addCap(ctx) : addIr(ctx)}</section>
+      <section class="card tb-detail" aria-live="polite" ${pre ? 'style="flex:1 1 auto"' : ""}>${pre ? presetDetail(ctx) : caps ? capDetail(ctx) : irDetail(ctx)}</section>
     </div>
     <div class="tb-dropcover" hidden>${icon("upload", 28)}<span>Drop to add</span></div></div>`;
 }
@@ -105,6 +109,55 @@ function irsList(ctx) {
     <div class="list tb-scroll" id="tb-list" role="listbox" aria-label="IRs on the pedal">${rows}</div>
     ${cabs.some(Boolean) ? `<div class="row tb-relevel"><span class="faint" style="flex:1;font-size:12.5px">IRs sent with Launchpad 0.3 or earlier play about 9 dB quieter.</span>
       <button class="btn small ghost" data-act="relevel" ${state.busy ? "disabled" : ""}>Match IR loudness</button></div>` : ""}`;
+}
+
+// the presets (NAM Loader 1.5): what each holds, from its record
+function presetWhat(nam, c) {
+  if (!c) return { cap: "", ir: "" };
+  const s = c.slot < 0 ? { name: "built-in capture" } : nam.bank[c.slot];
+  return { cap: s ? s.name || `slot ${two(c.slot)}` : `slot ${two(c.slot)} (empty now)`,
+           ir: c.ir < 0 ? "no IR" : nam.cabs?.[c.ir]?.name || `IR ${two(c.ir)}` };
+}
+function presetsList(ctx) {
+  const { state, esc, icon } = ctx, nam = state.nam, pr = nam.presets;
+  if (B.preSel === null || B.preSel >= pr.count) B.preSel = pr.current >= 0 ? pr.current : 0;
+  const rows = pr.used.map((u, n) => {
+    const sel = B.preSel === n, cur = n === pr.current;
+    if (!u) return `<div class="item pick tb-empty ${sel ? "sel" : ""}" role="option" aria-selected="${sel}" tabindex="${sel ? 0 : -1}" data-pre="${n}"
+        aria-label="Preset ${n + 1}: empty"><span class="n">P${n + 1}</span><span class="main"><span class="name empty">empty</span></span></div>`;
+    const w = presetWhat(nam, pr.contents?.[n]), name = pr.names[n] || w.cap || `P${n + 1}`;
+    return `<div class="item pick tall ${sel ? "sel" : ""}" role="option" aria-selected="${sel}" tabindex="${sel ? 0 : -1}" data-pre="${n}"
+        aria-label="${esc(`Preset ${n + 1}: ${name}, ${w.cap}, ${w.ir}${cur ? ", loaded" : ""}`)}"><span class="n">P${n + 1}</span>
+      <span class="main"><span class="name">${esc(name)}${cur && pr.dirty ? " *" : ""}</span><span class="sub tb-ir">${icon("wave-sine", 12)} ${esc(w.cap)} · ${esc(w.ir)}</span></span>
+      ${cur ? `<span class="pill world" title="Loaded on the pedal">${icon("player-play", 12)} loaded</span>` : ""}</div>`;
+  }).join("");
+  return `<div class="list tb-scroll" id="tb-list" role="listbox" aria-label="Presets on the pedal">${rows}</div>
+    <p class="faint" style="font-size:12.5px;margin:10px 2px 0">A tap of the foot switch loads the next preset; empty ones are skipped.</p>`;
+}
+function footCard(ctx) {
+  const { state, icon } = ctx, m = !!state.nam.presets.bypassMuted, busy = !!state.busy;
+  const opt = (v, label) => `<button type="button" role="radio" aria-checked="${m === v}" tabindex="${m === v ? 0 : -1}" data-bypass="${v ? 1 : 0}" ${busy ? "disabled" : ""}>${label}</button>`;
+  return `<div class="card-head" style="margin-bottom:12px"><h2>${icon("volume-off", 18)} Bypass</h2></div>
+    <div class="stack" style="gap:12px">
+      <p class="muted" style="margin:0">Hold the foot switch to bypass. The pedal shows its tuner until you press the foot switch or PARA again.</p>
+      <div class="row between" style="flex-wrap:nowrap;gap:12px"><span><b style="font-weight:600">While bypassed</b><span class="faint" style="display:block;font-size:12.5px">Hear your guitar dry, or silence to tune quietly.</span></span>
+        <div class="seg" role="radiogroup" aria-label="While bypassed" style="--fc:var(--nam-strong);flex-wrap:nowrap">${opt(false, "Guitar")}${opt(true, "Muted")}</div></div></div>`;
+}
+function presetDetail(ctx) {
+  const { state, icon } = ctx, nam = state.nam, pr = nam.presets, n = B.preSel, busy = !!state.busy;
+  const save = `<button class="btn small${pr.used[n] ? "" : " primary"}" data-act="psave" ${busy ? "disabled" : ""}>${icon("device-floppy", 15)} Save the pedal's sound here</button>`;
+  if (!pr.used[n]) return `<div class="tb-head"><span class="tb-slot">P${n + 1}</span><p class="muted" style="margin:3px 0 0">Empty. Set up a sound on the pedal (capture, IR, gate and EQ), then save it here.</p></div>
+    <div class="row tb-actions">${save}</div>${result(ctx, B.result)}`;
+  const w = presetWhat(nam, pr.contents?.[n]), cur = n === pr.current;
+  return `${titleRow(ctx, `P${n + 1}`, pr.names[n], "prename", 12)}
+    <p class="faint tb-meta">${ctx.esc(w.cap)} · ${ctx.esc(w.ir)}, with its own gate, EQ and levels</p>
+    <div class="row tb-actions">
+      ${cur && !pr.dirty ? `<span class="pill world">${icon("player-play", 12)} Loaded</span>`
+                         : `<button class="btn small primary" data-act="pload" ${busy ? "disabled" : ""}>${icon("player-play", 15)} ${cur ? "Load again" : "Load on the pedal"}</button>`}
+      ${save}
+      <button class="btn small" data-act="rename" ${busy || B.mode ? "disabled" : ""}>${icon("pencil", 15)} Rename</button></div>
+    ${cur && pr.dirty ? `<p class="faint" style="font-size:12.5px;margin:0">Changed on the pedal since it was loaded: save to keep the changes.</p>` : ""}
+    ${result(ctx, B.result)}`;
 }
 
 // ---------------------------------------------------------------- adding (top right)
@@ -396,7 +449,9 @@ export function mountBank(root, ctx) {
     t.onclick = () => go(() => { if (B.tab !== t.dataset.tab) { B.tab = t.dataset.tab; B.mode = null; B.result = null; } });
     t.onkeydown = (e) => {
       if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-      e.preventDefault(); B.tab = B.tab === "caps" ? "irs" : "caps"; B.mode = null; ctx.render(); document.querySelector(`[data-tab="${B.tab}"]`)?.focus();
+      e.preventDefault();
+      const tabs = nam.presets ? ["caps", "irs", "pre"] : ["caps", "irs"], k = tabs.indexOf(B.tab);
+      B.tab = tabs[(k + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length]; B.mode = null; ctx.render(); document.querySelector(`[data-tab="${B.tab}"]`)?.focus();
     };
   });
   // lists: click or Enter picks; arrows, Home, End move (one Tab stop)
@@ -414,6 +469,7 @@ export function mountBank(root, ctx) {
   });
   const focusSel = (attr, v) => document.querySelector(`[${attr}="${v}"]`)?.focus();
   wireList("data-slot", (v, kb) => { if (+v !== B.sel) { B.sel = +v; B.mode = null; B.result = null; B.valsFor = null; } ctx.render(); if (kb) focusSel("data-slot", v); });
+  wireList("data-pre", (v, kb) => { if (+v !== B.preSel) { B.preSel = +v; B.mode = null; B.result = null; } ctx.render(); if (kb) focusSel("data-pre", v); });
   wireList("data-ir", (v, kb) => { if (+v !== B.irSel) { B.irSel = +v; B.mode = null; B.result = null; } ctx.render(); if (kb) focusSel("data-ir", v); });
   root.querySelectorAll("[data-gocap]").forEach((b) => b.onclick = () => go(() => { B.tab = "caps"; B.sel = +b.dataset.gocap; B.mode = null; B.result = null; B.valsFor = null; }));
 
@@ -448,6 +504,34 @@ export function mountBank(root, ctx) {
   act("replace", () => (B.tab === "caps" ? replaceCap(ctx) : replaceIr(ctx)));
   const rn = $("#tb-newname");
   if (rn) rn.onkeydown = (e) => { if (e.key === "Escape") { e.preventDefault(); B.mode = null; ctx.render(); } };
+
+  // presets (1.5)
+  const presetRun = async (label, fn, done) => {
+    try {
+      const ok = await ctx.withLink(label, async (link) => { const r = await fn(link); await ctx.loadNam(link); return r; });
+      if (ok === false) B.result = { ok: false, text: "The pedal didn't take it." }; else { B.result = null; ctx.toast(done); }
+    } catch (e) { B.result = { ok: false, text: e.message }; }
+    ctx.render();
+  };
+  act("pload", () => presetRun("Loading a preset", (l) => loadPreset(l, B.preSel), `Loaded P${B.preSel + 1}`));
+  act("psave", async () => {
+    const n = B.preSel, pr = nam.presets;
+    if (pr.used[n] && n !== pr.current && !(await ctx.confirm(`Save into P${n + 1}?`, `P${n + 1} holds a sound; it's replaced by the pedal's current one.`, "Save"))) return;
+    presetRun("Saving a preset", (l) => savePreset(l, n), `Saved into P${n + 1}`);
+  });
+  const preForm = root.querySelector('[data-form="prename"]');
+  if (preForm) preForm.onsubmit = (e) => {
+    e.preventDefault();
+    const n = B.preSel, name = rn.value.trim();
+    B.mode = null;
+    if (name === nam.presets.names[n]) { ctx.render(); return; }
+    presetRun("Renaming a preset", (l) => renamePreset(l, n, name), name ? `P${n + 1} is now “${name}”` : `P${n + 1} has no name`);
+  };
+  root.querySelectorAll("[data-bypass]").forEach((b) => b.onclick = () => {
+    const muted = b.dataset.bypass === "1";
+    if (muted === !!nam.presets.bypassMuted) return;
+    presetRun("Setting bypass", (l) => setBypassMuted(l, muted), muted ? "Bypass is muted" : "Bypass plays your guitar");
+  });
 
   // captures
   act("play", async () => {
