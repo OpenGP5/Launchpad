@@ -6,10 +6,15 @@
 // back. "Hear it live" makes the pedal play the preset and sends each change to its edit buffer only (RAM): the
 // pedal's own preset stays as it was until saved.
 import * as S from "../lib/stockpresets.js";
+import { inspect } from "../lib/gp5flash.js";
 import { catalogFromImage, loadSavedCatalog, saveCatalog, modelFor, formatValue, snap, BLOCK_NAMES, BLOCK_SHORT, hex } from "../lib/stockcat.js";
 
 const ui = { banks: null, banksFor: null, wipe: null, sel: null, base: null, draft: null, block: null, live: false, result: null, filter: "", cat: undefined, serial: -1, busyText: null };
 const clone = (p) => structuredClone(p);
+// "Play each preset as I move to it": kept on this computer, on unless switched off
+const FOLLOW_KEY = "stock-follow";
+const follow = () => { try { return localStorage.getItem(FOLLOW_KEY) !== "0"; } catch { return true; } };
+const setFollow = (on) => { try { localStorage.setItem(FOLLOW_KEY, on ? "1" : "0"); } catch { /* this session only */ } };
 const two = S.label;
 const catalog = () => (ui.cat === undefined ? (ui.cat = loadSavedCatalog()) : ui.cat);
 
@@ -24,6 +29,7 @@ function listCard(ctx) {
     <div class="card-head"><h2>${icon("list", 18)} On the pedal</h2>
       <button class="btn small ghost icon-only" data-act="reload" aria-label="Read the list again" title="Read the list again">${icon("refresh", 15)}</button></div>
     <input type="text" data-filter placeholder="Find a preset" value="${esc(ui.filter)}" aria-label="Find a preset" style="margin-bottom:10px">
+    <label class="row" style="gap:8px;font-size:13px;margin-bottom:10px"><input type="checkbox" data-follow ${follow() ? "checked" : ""}> Play each preset as I move to it</label>
     <div class="list" data-list role="listbox" aria-label="Presets on the pedal" style="overflow:auto;flex:1 1 0;min-height:240px">
       ${rows.map((p, i) => `<div class="item pick ${ui.sel === p.n ? "sel" : ""}" data-sel="${p.n}" role="option" aria-selected="${ui.sel === p.n}"
         tabindex="${(rows.some((r) => r.n === ui.sel) ? ui.sel === p.n : i === 0) ? 0 : -1}">
@@ -36,14 +42,24 @@ function listCard(ctx) {
 // replaces amp + cab: while it's on, those two are shown crossed out (and are off).
 const BLOCK_ICON = ["volume-off", "bolt", "flame", "gauge", "device-speaker", "adjustments", "wave-sine", "repeat", "ripple", "capture"];
 const SNAP = 9, AMP = 3, CAB = 4;
+// One Tab stop (a toolbar): Left and Right, Home and End move along the chain and show that block's settings below.
+function blockInfo(b) {
+  const d = ui.draft, cat = catalog(), snapOn = !!(d.mask & (1 << SNAP));
+  const m = cat ? modelFor(cat, b, d.models[b]) : null, on = !!(d.mask & (1 << b)), crossed = snapOn && (b === AMP || b === CAB);
+  const tip = `${BLOCK_NAMES[b]}${m ? ": " + m.name : ""}, ${on ? "on" : "off"}${crossed ? ", replaced by the SnapTone" : ""}`;
+  return { on, crossed, tip };
+}
+function chainButtons(ctx) {
+  const { esc, icon } = ctx, d = ui.draft;
+  return d.order.map((b) => {
+    const { on, crossed, tip } = blockInfo(b), sel = ui.block === b;
+    return `<button type="button" class="blk b${b} ${on ? "on" : ""} ${crossed ? "crossed" : ""} ${sel ? "sel" : ""}" data-block="${b}" tabindex="${sel ? 0 : -1}"
+      aria-pressed="${sel}" title="${esc(tip)}" aria-label="${esc(tip)}">
+      ${icon(BLOCK_ICON[b], 20)}<span class="k" aria-hidden="true">${BLOCK_SHORT[b]}</span></button>`;
+  }).join("");
+}
 function chain(ctx) {
-  const { esc, icon } = ctx, d = ui.draft, cat = catalog(), snapOn = !!(d.mask & (1 << SNAP));
-  return `<div class="chain" role="list">${d.order.map((b) => {
-    const m = cat ? modelFor(cat, b, d.models[b]) : null, on = !!(d.mask & (1 << b)), crossed = snapOn && (b === AMP || b === CAB);
-    const tip = `${BLOCK_NAMES[b]}${m ? ": " + m.name : ""}${on ? "" : " (off)"}${crossed ? ", replaced by the SnapTone" : ""}`;
-    return `<button class="blk b${b} ${on ? "on" : ""} ${crossed ? "crossed" : ""} ${ui.block === b ? "sel" : ""}" data-block="${b}" role="listitem" title="${esc(tip)}" aria-label="${esc(tip)}">
-      ${icon(BLOCK_ICON[b], 20)}<span class="k">${BLOCK_SHORT[b]}</span></button>`;
-  }).join("")}</div>`;
+  return `<div class="chain" data-chain role="toolbar" aria-label="Effect chain, left and right arrows to move">${chainButtons(ctx)}</div>`;
 }
 
 // ------------------------------------------------------------------ a setting (fader)
@@ -72,9 +88,10 @@ function mountFaders(root, specs) {
       pv.innerHTML = ""; pv.append(num(p, v));
       if (p.unit) { const u = document.createElement("span"); u.className = "u"; u.textContent = p.unit; pv.append(u); }
       pv.classList.remove("warnv"); el.style.setProperty("--fill", fill(p, v)); r.setAttribute("aria-valuetext", formatValue(p, v));
+      pv.setAttribute("aria-label", `${el.querySelector(".fader-name").textContent} ${formatValue(p, v)}, type a value`);
     };
     r.addEventListener("input", () => { const v = snap(p, +r.value); show(v); s.set(v, false); });
-    r.addEventListener("change", () => s.set(snap(p, +r.value), true));
+    r.addEventListener("change", () => s.set(snap(p, +r.value), "slide"));   // slider let go or arrow key: no redraw
     const edit = () => {
       if (el.querySelector(".pv-edit")) return;
       const inp = document.createElement("input");
@@ -109,7 +126,7 @@ function blockPanel(ctx) {
   const on = !!(d.mask & (1 << b)), pos = d.order.indexOf(b);
   const head = `<div class="row" style="justify-content:space-between;margin-bottom:12px">
       <div class="row"><b style="font-size:15px">${esc(BLOCK_NAMES[b])}</b>
-        <label class="row" style="gap:8px;font-size:13px;cursor:pointer"><input type="checkbox" class="switch" role="switch" data-on ${on ? "checked" : ""}> ${on ? "on" : "off"}</label></div>
+        <label class="row" style="gap:8px;font-size:13px;cursor:pointer"><input type="checkbox" class="switch" role="switch" data-on ${on ? "checked" : ""} aria-label="${esc(BLOCK_NAMES[b])}"> <span data-onword aria-hidden="true">${on ? "on" : "off"}</span></label></div>
       <div class="row" style="gap:2px">
         <button class="btn small ghost icon-only" data-shift="-1" ${pos === 0 ? "disabled" : ""} aria-label="Move earlier in the chain" title="Move earlier in the chain">${icon("arrow-left", 15)}</button>
         <button class="btn small ghost icon-only" data-shift="1" ${pos === 9 ? "disabled" : ""} aria-label="Move later in the chain" title="Move later in the chain">${icon("arrow-right", 15)}</button></div></div>`;
@@ -117,24 +134,29 @@ function blockPanel(ctx) {
   const m = modelFor(cat, b, d.models[b]);
   const groups = new Map();
   for (const x of cat.blocks[b].models) { if (!groups.has(x.category)) groups.set(x.category, []); groups.get(x.category).push(x); }
-  const select = `<label class="field" style="margin-bottom:14px">Model
+  const select = `<label class="field" style="margin-bottom:14px"><span><span class="sr-only">${esc(BLOCK_NAMES[b])} </span>Model</span>
       <select data-model>${m.unknown ? `<option value="${d.models[b]}" selected>${esc(m.name)}</option>` : ""}
       ${[...groups].map(([g, xs]) => `<optgroup label="${esc(g)}">${xs.map((x) => `<option value="${x.id}" ${x.id === d.models[b] ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</optgroup>`).join("")}
       </select></label>`;
+  return head + select + `<div data-params>${paramsHtml(ctx)}</div>`;
+}
+
+function paramsHtml(ctx) {
+  const { esc } = ctx, d = ui.draft, b = ui.block, m = modelFor(catalog(), b, d.models[b]);
   const params = m.params.map((p) => {
     const v = d.params[b][p.slot];
     if (p.toggle) return `<label class="fader toggle"><span class="fader-name">${esc(p.name)}</span><input type="checkbox" class="switch" role="switch" data-p="${p.slot}" ${v ? "checked" : ""}></label>`;
     return fader(ctx, `p${p.slot}`, p.name, p, v);
   }).join("");
-  return head + select + (params ? `<div class="params">${params}</div>` : '<p class="muted">This model has no settings.</p>');
+  return params ? `<div class="params">${params}</div>` : '<p class="muted">This model has no settings.</p>';
 }
 
 function editor(ctx) {
   const { esc, icon, state } = ctx, d = ui.draft, st = state.stock;
-  if (!d) return `<section class="card w-stock"><div class="card-head"><h2>${icon("adjustments-horizontal", 18)} Editor</h2></div>
+  if (!d) return `<section class="card w-stock" data-editor><div class="card-head"><h2>${icon("adjustments-horizontal", 18)} Editor</h2></div>
       <p class="muted">Pick a preset on the left.</p>${catalogNote(ctx)}</section>`;
   const live = ui.live && st.current === ui.sel;
-  return `<section class="card w-stock">
+  return `<section class="card w-stock" data-editor>
     <div class="card-head"><h2><span class="mono" style="color:var(--world)">${two(ui.sel)}</span>
         <input type="text" data-name value="${esc(d.name)}" maxlength="10" aria-label="Preset name" style="width:180px;font-weight:700"></h2>
       <div class="row" style="gap:4px">
@@ -184,8 +206,10 @@ function cleanCard(ctx) {
     </div></div></section>`;
 }
 
+let spoken = null;
 export function renderStock(ctx) {
   const { state, icon, esc } = ctx, st = state.stock;
+  if (ui.result && ui.result !== spoken) { spoken = ui.result; const t = ui.result.text; setTimeout(() => ctx.say(t), 0); }
   if (state.pedalSerial !== ui.serial) { ui.serial = state.pedalSerial; ui.sel = ui.base = ui.draft = null; ui.block = null; ui.live = false; ui.result = null; }
   const head = ctx.banner("w-stock", "adjustments-horizontal", "Valeton presets", "",
     { chips: st?.list ? [`${st.list.filter((p) => !S.isBlank(p.name)).length} of 100 in use`, catalog() ? `${catalog().count} models` : "models: not loaded"] : [],
@@ -208,6 +232,7 @@ async function open(ctx, n) {
     const p = await ctx.withLink("Reading the preset", (link) => S.readPreset(link, n));
     ui.sel = n; ui.base = p; ui.draft = clone(p);
     ui.block = ui.block ?? 3;
+    const t = contents(p); if (t) setTimeout(() => ctx.say(t), 300);
     if (ui.live) await goLive(ctx);
   } catch (e) { ui.result = { ok: false, text: e.message }; }
   ctx.render();
@@ -262,6 +287,32 @@ function setModel(b, id) {
 }
 
 let triedSaved = false;
+
+// ------------------------------------------------------------------ the pretend pedal with Valeton's own presets
+// Valeton's 50 factory presets are in its firmware file (section 0x65, one 0x400-byte record each), read the same
+// way as the tests do. With the pretend pedal (--pretend-pedal), they replace its made-up ones, so the list shows
+// what a real GP-5 comes with. Launchpad still ships none of Valeton's data: they come from the user's own copy.
+export function factoryFromImage(bytes) {
+  const s = inspect(bytes).sections.find(([t]) => t === 0x65)?.[1];
+  if (!s) return null;
+  const list = Array.from({ length: S.FACTORY }, (_, k) => S.decodeRecord(s.subarray(k * 0x400, k * 0x400 + 0x1DB)));
+  return list.every(Boolean) ? list : null;
+}
+export async function useFactory(ctx, factory) {
+  const model = ctx.sim?.stock;
+  if (!model || model.realFactory || !factory) return false;
+  model.factory = factory; model.realFactory = true;
+  model.dirty = false; model.edit = model.read(model.current);
+  ui.sel = ui.base = ui.draft = null; ui.result = null;
+  await ctx.reloadStock();
+  ctx.say("The pretend pedal now has Valeton's 50 factory presets.");
+  return true;
+}
+let triedFactory = false;
+function tryFactory(ctx, f) {
+  if (!ctx.sim || !f) return;
+  try { useFactory(ctx, factoryFromImage(f.bytes)); } catch { /* not Valeton's file: keep the made-up presets */ }
+}
 const WIPE = {
   presets: { title: "Clear all 100 presets?", text: "All 100 presets become blank “GP-5” presets, the factory ones included. Takes about a minute.\n\nBack up first to keep any of them.", ok: "Clear presets" },
   snaptone: { title: "Delete all SnapTones?", text: "All SnapTones on the pedal are deleted. This can't be undone, and Launchpad can't back them up.", ok: "Delete SnapTones", check: "I have my original SnapTone files, or don't need them" },
@@ -304,6 +355,10 @@ export function mountStock(root, ctx) {
     triedSaved = true;
     ctx.stockImage({ quiet: true }).then((f) => { if (f) { const cat = catalogFromImage(f.bytes); saveCatalog(cat, f.name); ui.cat = cat; ctx.render(); } }).catch(() => {});
   }
+  if (ctx.sim && !triedFactory && state.stock?.list) {      // the pretend pedal: Valeton's presets, if the file is here
+    triedFactory = true;
+    ctx.stockImage({ quiet: true }).then((f) => tryFactory(ctx, f)).catch(() => {});
+  }
   root.querySelectorAll("[data-go]").forEach((b) => b.onclick = () => ctx.go(b.dataset.go));
   const list = root.querySelector("[data-list]");             // keep the list where the user scrolled it
   if (list) { list.scrollTop = ui.listTop || 0; list.addEventListener("scroll", () => { ui.listTop = list.scrollTop; }, { passive: true }); }
@@ -312,7 +367,7 @@ export function mountStock(root, ctx) {
     const f = document.querySelector("[data-filter]"); if (f) { f.focus(); f.setSelectionRange(pos, pos); }
   });
   root.querySelectorAll("[data-sel]").forEach((el) => {
-    const go = () => open(ctx, +el.dataset.sel);
+    const go = () => { clearTimeout(followTimer); open(ctx, +el.dataset.sel); };
     el.onclick = go;
     el.onkeydown = (e) => {
       // one tab stop for the whole list (roving tabindex): arrows, Home and End move, Enter or Space opens
@@ -322,8 +377,14 @@ export function mountStock(root, ctx) {
       if (to === undefined) return;
       e.preventDefault();
       const t = all[Math.max(0, Math.min(all.length - 1, to))];
-      el.tabIndex = -1; t.tabIndex = 0; t.focus();
+      // the preset you're on reads as selected (otherwise JAWS says "not selected" before each name)
+      el.tabIndex = -1; el.setAttribute("aria-selected", "false"); t.tabIndex = 0; t.setAttribute("aria-selected", "true"); t.focus();
+      if (follow() && t !== el) followSoon(ctx, root, +t.dataset.sel);
     };
+  });
+  root.querySelector("[data-follow]")?.addEventListener("change", (e) => {
+    setFollow(e.target.checked);
+    ctx.say(e.target.checked ? "The pedal plays each preset as you move to it." : "Press Enter on a preset to open it.");
   });
   root.querySelector('[data-act="reload"]')?.addEventListener("click", () => ctx.reloadStock());
   root.querySelector('[data-act="clean"]')?.addEventListener("click", () => {
@@ -335,44 +396,127 @@ export function mountStock(root, ctx) {
     try { const cat = catalogFromImage(f.bytes); saveCatalog(cat, f.name); ui.cat = cat; ui.catError = null; ctx.toast(`${cat.count} models read from ${f.name}`); }
     catch (e) { ui.catError = e.message; }
     ctx.render();
+    tryFactory(ctx, f);
   });
+  mountEditor(root, ctx);
+}
+
+// ------------------------------------------------------------------ following the list (arrow to hear)
+// While "Play each preset as I move to it" is on, stopping on a preset in the list switches the pedal to it and
+// opens it in the editor, without redrawing the list (so the screen reader stays on the preset it just read).
+// Never throws away changes: with unsaved changes here or on the pedal it says so and waits for Enter.
+let followTimer = null, followSeq = 0;
+function followSoon(ctx, root, n) {
+  clearTimeout(followTimer);
+  followTimer = setTimeout(() => followTo(ctx, root, n), 250);
+}
+async function followTo(ctx, root, n) {
+  const st = ctx.state.stock, seq = ++followSeq;
+  if (!st || ctx.state.busy || n === ui.sel) return;
+  if (dirty()) { ctx.say(`Preset ${two(ui.sel)} has changes that aren't saved. Press Enter to open this one anyway.`); return; }
+  let r;
+  try {
+    r = await ctx.linkQuiet(async (link) => {
+      if (st.current !== n && await S.hasUnsavedEdits(link)) return null;
+      if (seq !== followSeq) return "stale";
+      if (st.current !== n) await S.live.select(link, n);
+      return S.readPreset(link, n);
+    });
+  } catch (e) { ctx.say(`Couldn't switch the pedal: ${e.message}`); return; }
+  if (r === "stale" || seq !== followSeq) return;
+  if (r === null) { ctx.say("The pedal has changes that aren't saved. Press Enter to switch anyway."); return; }
+  const before = st.current;
+  st.current = n; ui.sel = n; ui.base = r; ui.draft = clone(r); ui.block = ui.block ?? AMP; ui.result = null;
+  ui.live = !!catalog();
+  if (!document.contains(root)) return;
+  // the list: which one is open and which one plays, changed in place
+  root.querySelectorAll("[data-sel]").forEach((el) => {
+    const k = +el.dataset.sel;
+    el.classList.toggle("sel", k === n);
+    if (document.activeElement?.dataset?.sel === undefined) el.setAttribute("aria-selected", String(k === n));
+    if (k === before || k === n) {
+      el.querySelector(".pill.world")?.remove();
+      if (k === n) el.insertAdjacentHTML("beforeend", '<span class="pill world">playing</span>');
+    }
+  });
+  replaceEditor(ctx, root);
+  const t = contents(r); if (t) ctx.say(t);
+}
+
+// What a preset uses, in chain order, for reading out: "Amp: Twin, Drive: Tube Driver, Reverb: Hall".
+// Only the blocks that are on; nothing without the model names (until "Get the names").
+function contents(p) {
+  const cat = catalog(); if (!cat || !p) return "";
+  const on = p.order.filter((b) => p.mask & (1 << b));
+  if (!on.length) return "Everything off.";
+  return on.map((b) => `${BLOCK_NAMES[b]}: ${modelFor(cat, b, p.models[b]).name}`).join(", ") + ".";
+}
+
+// Draw the editor card again on its own (the list keeps focus and scroll)
+function replaceEditor(ctx, root) {
+  const old = root.querySelector("[data-editor]"); if (!old) return;
+  const t = document.createElement("div"); t.innerHTML = editor(ctx);
+  old.replaceWith(t.firstElementChild);
+  mountEditor(root, ctx);
+}
+
+// ------------------------------------------------------------------ the editor's controls
+// Changes here update the page in place rather than redrawing it, so focus stays on the control and the screen
+// reader only says what changed.
+function updateDirty(root, ctx) {
+  const save = root.querySelector('[data-act="save"]'), revert = root.querySelector('[data-act="revert"]');
+  if (save) save.disabled = !dirty() || !!ctx.state.busy || ctx.state.stock?.version !== S.V106;
+  if (revert) revert.hidden = !dirty();
+}
+function updateChain(root, ctx, rebuild = false) {
+  const c = root.querySelector("[data-chain]"); if (!c) return;
+  if (rebuild) { c.innerHTML = chainButtons(ctx); mountChain(root, ctx); return; }
+  c.querySelectorAll("[data-block]").forEach((el) => {
+    const b = +el.dataset.block, { on, crossed, tip } = blockInfo(b), sel = ui.block === b;
+    el.classList.toggle("on", on); el.classList.toggle("crossed", crossed); el.classList.toggle("sel", sel);
+    el.setAttribute("aria-pressed", String(sel)); el.setAttribute("aria-label", tip); el.title = tip;
+  });
+}
+function showBlock(root, ctx) {
+  const panel = root.querySelector(".blockpanel"); if (!panel) return;
+  panel.className = `blockpanel tone ${ui.block !== null ? "b" + ui.block : ""}`;
+  panel.innerHTML = blockPanel(ctx);
+  updateChain(root, ctx);
+  mountPanel(root, ctx);
+}
+
+function mountChain(root, ctx) {
+  root.querySelectorAll("[data-block]").forEach((el) => {
+    el.onclick = () => { ui.block = +el.dataset.block; showBlock(root, ctx); };
+    el.onkeydown = (e) => {
+      const all = [...root.querySelectorAll("[data-block]")], i = all.indexOf(el);
+      const to = { ArrowRight: i + 1, ArrowDown: i + 1, ArrowLeft: i - 1, ArrowUp: i - 1, Home: 0, End: all.length - 1 }[e.key];
+      if (to === undefined) return;
+      e.preventDefault();
+      const t = all[Math.max(0, Math.min(all.length - 1, to))];
+      if (t === el) return;
+      el.tabIndex = -1; t.tabIndex = 0;
+      ui.block = +t.dataset.block; showBlock(root, ctx);
+      t.focus();
+    };
+  });
+}
+
+function mountEditor(root, ctx) {
+  const { state } = ctx, d = ui.draft;
   if (!d) return;
   const n = ui.sel, rerender = () => { ui.result = null; ctx.render(); };
   root.querySelector("[data-name]")?.addEventListener("input", (e) => {
     const v = S.cleanName(e.target.value); if (v !== e.target.value) e.target.value = v;
-    d.name = v; root.querySelector('[data-act="save"]').disabled = !dirty() || !!state.busy; root.querySelector('[data-act="revert"]').hidden = !dirty();
+    d.name = v; updateDirty(root, ctx);
   });
-  root.querySelectorAll("[data-block]").forEach((el) => el.onclick = () => { ui.block = +el.dataset.block; ctx.render(); });
-  const b = ui.block, m = catalog() ? modelFor(catalog(), b, d.models[b]) : null;
-  const specs = { vol: { p: VOLUME, get: () => d.volume, set: (v, final) => { d.volume = v; if (final) { sendLive(ctx, (link) => S.live.volume(link, v)); rerender(); } } } };
-  for (const p of m?.params || []) if (!p.toggle) specs[`p${p.slot}`] = { p, get: () => d.params[b][p.slot], set: (v, final) => { d.params[b][p.slot] = v; sendParamSoon(ctx, b, p.slot, v); if (final) rerender(); } };
-  mountFaders(root, specs);
-  root.querySelector("[data-on]")?.addEventListener("change", (e) => {
-    const on = e.target.checked;
-    d.mask = on ? d.mask | (1 << b) : d.mask & ~(1 << b);
-    // SnapTone and amp + cab don't run together (as on the pedal): switching one side on switches the other off
-    const rivals = !on ? [] : b === SNAP ? [AMP, CAB] : b === AMP || b === CAB ? [SNAP] : [];
-    const off = rivals.filter((x) => d.mask & (1 << x));
-    for (const x of off) d.mask &= ~(1 << x);
-    sendLive(ctx, async (link) => { for (const x of off) await S.live.on(link, x, false); await S.live.on(link, b, on); });
-    rerender();
-  });
-  root.querySelectorAll("[data-shift]").forEach((el) => el.onclick = () => {
-    const i = d.order.indexOf(b), j = i + +el.dataset.shift;
-    [d.order[i], d.order[j]] = [d.order[j], d.order[i]];
-    const order = [...d.order];
-    sendLive(ctx, (link) => S.live.order(link, order)); rerender();
-  });
-  root.querySelector("[data-model]")?.addEventListener("change", (e) => {
-    const id = Number(e.target.value) >>> 0;
-    setModel(b, id);
-    sendLive(ctx, (link) => S.live.model(link, b, id));       // the pedal loads the same defaults itself
-    rerender();
-  });
-  root.querySelectorAll("input.switch[data-p]").forEach((el) => {
-    const k = +el.dataset.p;
-    el.onchange = () => { d.params[b][k] = el.checked ? 1 : 0; sendLive(ctx, (link) => S.live.param(link, b, k, d.params[b][k])); rerender(); };
-  });
+  mountChain(root, ctx);
+  mountFaders(root, { vol: { p: VOLUME, get: () => d.volume, set: (v, final) => {
+    d.volume = v;
+    if (!final) return;
+    sendLive(ctx, (link) => S.live.volume(link, v));
+    if (final === true) rerender(); else updateDirty(root, ctx);
+  } } });
   root.querySelector("[data-live]")?.addEventListener("change", async (e) => {
     ui.live = e.target.checked; ui.result = null;
     if (ui.live) { try { await goLive(ctx); } catch (err) { ui.live = false; ui.result = { ok: false, text: err.message }; } }
@@ -381,6 +525,7 @@ export function mountStock(root, ctx) {
   root.querySelector('[data-act="revert"]')?.addEventListener("click", () => {
     ui.draft = clone(ui.base);
     sendLive(ctx, (link) => pushAll(link));
+    ctx.say("Changes undone.");
     rerender();
   });
   root.querySelector('[data-act="save"]')?.addEventListener("click", async () => {
@@ -396,9 +541,11 @@ export function mountStock(root, ctx) {
         return r;
       });
       ui.base = back; ui.draft = clone(back);
-      ui.result = { ok: true, text: `Saved preset ${two(n)} “${back.name}” .` };
+      ui.result = { ok: true, text: `Saved preset ${two(n)} “${back.name}”.` };
     } catch (e) { ui.result = { ok: false, text: e.message }; }
     ctx.render();
+    if (!document.activeElement || document.activeElement === document.body || document.activeElement.id === "main")
+      document.querySelector(`[data-sel="${n}"]`)?.focus();      // Save is greyed out now: back to the preset in the list
   });
   root.querySelector('[data-act="factory"]')?.addEventListener("click", async () => {
     const what = n < S.FACTORY ? "Valeton's factory preset" : "a blank preset (“GP-5”)";
@@ -422,5 +569,62 @@ export function mountStock(root, ctx) {
       ui.result = { ok: true, text: `Loaded “${ui.draft.name}” into preset ${two(n)}. Save to put it on the pedal.` };
     } catch (e) { ui.result = { ok: false, text: e.message }; }
     ctx.render();
+  });
+  mountPanel(root, ctx);
+}
+
+// The selected block's controls: on/off, position in the chain, model, settings
+function mountPanel(root, ctx) {
+  const d = ui.draft, b = ui.block;
+  if (!d || b === null) return;
+  root.querySelector("[data-on]")?.addEventListener("change", (e) => {
+    const on = e.target.checked;
+    d.mask = on ? d.mask | (1 << b) : d.mask & ~(1 << b);
+    // SnapTone and amp + cab don't run together (as on the pedal): switching one side on switches the other off
+    const rivals = !on ? [] : b === SNAP ? [AMP, CAB] : b === AMP || b === CAB ? [SNAP] : [];
+    const off = rivals.filter((x) => d.mask & (1 << x));
+    for (const x of off) d.mask &= ~(1 << x);
+    sendLive(ctx, async (link) => { for (const x of off) await S.live.on(link, x, false); await S.live.on(link, b, on); });
+    const w = root.querySelector("[data-onword]"); if (w) w.textContent = on ? "on" : "off";
+    updateChain(root, ctx); updateDirty(root, ctx);
+    if (off.length) ctx.say(`${off.map((x) => BLOCK_NAMES[x]).join(" and ")} switched off.`);
+  });
+  root.querySelectorAll("[data-shift]").forEach((el) => el.onclick = () => {
+    const i = d.order.indexOf(b), j = i + +el.dataset.shift;
+    if (j < 0 || j > 9) return;
+    [d.order[i], d.order[j]] = [d.order[j], d.order[i]];
+    const order = [...d.order];
+    sendLive(ctx, (link) => S.live.order(link, order));
+    updateChain(root, ctx, true); updateDirty(root, ctx);
+    const first = root.querySelector('[data-shift="-1"]'), last = root.querySelector('[data-shift="1"]');
+    first.disabled = j === 0; last.disabled = j === 9;
+    if (el.disabled) (el === first ? last : first).focus();
+    const nb = d.order[j - 1], na = d.order[j + 1];
+    ctx.say(`${BLOCK_NAMES[b]}, position ${j + 1} of 10${nb !== undefined ? `, after ${BLOCK_NAMES[nb]}` : ""}${na !== undefined ? `, before ${BLOCK_NAMES[na]}` : ""}.`);
+  });
+  root.querySelector("[data-model]")?.addEventListener("change", (e) => {
+    const id = Number(e.target.value) >>> 0;
+    setModel(b, id);
+    sendLive(ctx, (link) => S.live.model(link, b, id));       // the pedal loads the same defaults itself
+    const box = root.querySelector("[data-params]");
+    if (box) { box.innerHTML = paramsHtml(ctx); mountParams(root, ctx); }
+    updateChain(root, ctx); updateDirty(root, ctx);
+  });
+  mountParams(root, ctx);
+}
+
+function mountParams(root, ctx) {
+  const d = ui.draft, b = ui.block, cat = catalog();
+  const m = cat ? modelFor(cat, b, d.models[b]) : null;
+  const specs = {};
+  for (const p of m?.params || []) if (!p.toggle) specs[`p${p.slot}`] = { p, get: () => d.params[b][p.slot], set: (v, final) => {
+    d.params[b][p.slot] = v; sendParamSoon(ctx, b, p.slot, v);
+    if (final === true) { ui.result = null; ctx.render(); } else if (final) updateDirty(root, ctx);
+  } };
+  const box = root.querySelector("[data-params]") || root;
+  mountFaders(box, specs);
+  box.querySelectorAll("input.switch[data-p]").forEach((el) => {
+    const k = +el.dataset.p;
+    el.onchange = () => { d.params[b][k] = el.checked ? 1 : 0; sendLive(ctx, (link) => S.live.param(link, b, k, d.params[b][k])); updateDirty(root, ctx); };
   });
 }

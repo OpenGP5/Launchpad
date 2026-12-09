@@ -54,10 +54,15 @@ const ctx = {
   // the coloured banner that opens a section: world (w-nam ...), icon, title, text, { actions: html, chips: [text] }
   banner(world, iconName, title, text, { actions = "", chips = [] } = {}) {
     return `<header class="banner ${world}"><span class="deco">${icon(iconName, 84)}</span>
-      <div class="text"><h1>${esc(title)}</h1>${text ? `<p>${esc(text)}</p>` : ""}${chips.length ? `<div class="chips">${chips.map((c) => `<span class="chip">${esc(c)}</span>`).join("")}</div>` : ""}</div>
+      <div class="text"><h1 tabindex="-1">${esc(title)}</h1>${text ? `<p>${esc(text)}</p>` : ""}${chips.length ? `<div class="chips">${chips.map((c) => `<span class="chip">${esc(c)}</span>`).join("")}</div>` : ""}</div>
       ${actions ? `<div class="actions">${actions}</div>` : ""}</header>`;
   },
-  go(id) { state.view = id; render(); $("main").focus({ preventScroll: true }); },
+  // land on the page's title (focusing the whole page made JAWS read all of it); the page itself if it has none
+  go(id) {
+    state.view = id; render();
+    const h = $("main").querySelector("h1");
+    if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } else $("main").focus({ preventScroll: true });
+  },
   render: () => render(),
   // shown for a moment; read out through #toastlive, a live region that's always in the page (a freshly added
   // role=status node is often missed by screen readers)
@@ -66,6 +71,8 @@ const ctx = {
     document.body.append(t); setTimeout(() => t.remove(), ms);
     const live = $("toastlive"); live.textContent = ""; setTimeout(() => { live.textContent = text; }, 50);
   },
+  // read out only (screen readers), nothing shown: results, errors, what the pedal is now playing
+  say(text) { say(text); },
   // check: a box to tick before the OK button works (for what can't be undone)
   confirm(title, text, ok = "Continue", danger = false, { check = "" } = {}) {
     return new Promise((resolve) => {
@@ -360,8 +367,51 @@ window.addEventListener("unhandledrejection", (e) => { const m = e.reason?.messa
 let wasBusy = false;
 window.addEventListener("beforeunload", (e) => { if (state.busy) { e.preventDefault(); e.returnValue = ""; } });
 
+// ------------------------------------------------------------------ screen readers
+// Text for screen readers only, through the always-present #toastlive region. A short pause between clearing and
+// setting makes JAWS and NVDA read the same text again if it repeats.
+let sayTimer = null;
+function say(text) {
+  const live = $("toastlive"); if (!live || !text) return;
+  clearTimeout(sayTimer); live.textContent = "";
+  sayTimer = setTimeout(() => { live.textContent = text; }, 60);
+}
+
+// render() rebuilds the page, which would drop keyboard focus to the top (JAWS and NVDA then start reading from
+// the start of the page). So: remember which control had focus, by its data-* attributes (and those of its nearest
+// ancestor with some, for controls that have none), and focus the same control in the new page.
+function describe(el) {
+  const attrs = [...el.attributes].filter((a) => a.name.startsWith("data-")).map((a) => `[${a.name}="${CSS.escape(a.value)}"]`).join("");
+  const type = el.getAttribute("type");
+  return el.tagName.toLowerCase() + attrs + (type ? `[type="${CSS.escape(type)}"]` : "") + (el.id && !attrs ? `#${CSS.escape(el.id)}` : "");
+}
+function focusKey(el) {
+  const main = $("main");
+  if (!el || el === main || !main.contains(el)) return null;
+  let sel = describe(el);
+  if (!/\[data-|#/.test(sel)) {
+    const anc = el.parentElement?.closest("[data-fader],[data-tk],[data-dc],[data-p],[data-slot],[data-block],[data-sel],[data-pre],[data-ir]");
+    if (anc && main.contains(anc)) sel = describe(anc) + " " + sel;
+  }
+  let all; try { all = [...main.querySelectorAll(sel)]; } catch { return null; }
+  return { sel, idx: Math.max(0, all.indexOf(el)) };
+}
+let lastFocus = null;          // { view, sel, idx }: the last control focused in the page
+document.addEventListener("focusin", (e) => { const k = focusKey(e.target); if (k) lastFocus = { view: state.view, ...k }; });
+function restoreFocus(had) {
+  const main = $("main"), a = document.activeElement;
+  if (a && a !== document.body && a !== main && document.contains(a)) return;    // focus is still somewhere real
+  const k = had || (lastFocus?.view === state.view ? lastFocus : null);
+  if (!k) return;
+  let all; try { all = [...main.querySelectorAll(k.sel)]; } catch { return; }
+  const el = all[k.idx] || all[all.length - 1];
+  if (el && !el.disabled && !el.closest("[hidden]")) el.focus({ preventScroll: true });
+  else if (state.busy) main.focus({ preventScroll: true });                       // busy: keep focus in the page
+}
+
 function render() {
   if (wasBusy !== !!state.busy) { wasBusy = !!state.busy; window.launchpad?.busy?.(wasBusy); }
+  const had = $("main").dataset.view === state.view ? focusKey(document.activeElement) : null;   // same page only
   const v = ALL.find((x) => x.id === state.view) || home;
   document.title = v.id === "home" ? "OpenGP5 Launchpad" : `${v.title} · OpenGP5 Launchpad`;
   // only the sections the pedal can use (a view's available(state)); the open one stays, so it never vanishes under you.
@@ -379,6 +429,7 @@ function render() {
   main.dataset.view = v.id;
   main.innerHTML = html;
   v.mount?.(main, ctx);
+  restoreFocus(had);
   renderPanel();
 }
 
