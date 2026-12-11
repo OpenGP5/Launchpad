@@ -13,7 +13,8 @@ const changed = (p) => { const a = raw(p.before), b = raw(p.after); return a.fil
 
 function card(ctx, m, fromFile) {
   const { esc, icon, state } = ctx, ready = m.status !== "research";
-  const changes = ready && !m.make ? m.patches.length : 0, bytes = m.make ? 0 : m.patches.reduce((n, p) => n + changed(p), 0);
+  const added = (m.extend || []).reduce((n, x) => n + x.bytes.length, 0);
+  const changes = ready && !m.make ? m.patches.length + (m.extend || []).length : 0, bytes = m.make ? 0 : m.patches.reduce((n, p) => n + changed(p), 0) + added;
   return `<section class="card w-mods"><div class="stack">
     <div class="card-head" style="margin-bottom:0"><h2>${icon("puzzle", 18)} ${esc(m.title)}</h2>
       <span class="row" style="gap:6px">${m.status === "untested" ? '<span class="pill">not yet tested on a pedal</span>' : ""}<span class="pill world">${ready ? `for Valeton V${esc(m.base)}` : "in research"}</span></span></div>
@@ -35,7 +36,8 @@ export default {
     return ctx.banner("w-mods", "puzzle", "Mods", "",
         { chips: [`${all.length} mod${all.length === 1 ? "" : "s"}`, `${all.filter((m) => m.status !== "research").length} ready`],
           actions: `<button class="btn" data-act="file">${icon("file-import", 16)} Open a mod file</button>` }) + `
-      <div class="stack">${MODS.map((m) => card(ctx, m, false)).join("")}${ui.loaded.map((m) => card(ctx, m, true)).join("")}
+      <div class="stack">${state.pedal && state.pedal.mode !== F.MODE_STOCK ? `<div class="note">${icon("info-circle", 16)}<span>${state.pedal.mode === F.MODE_LOADER ? "Mods change Valeton's firmware. The pedal is in update mode, so installing one puts Valeton's firmware on it, with the mod." : `Mods change Valeton's firmware. Your pedal runs ${esc(state.pedal.firmware?.title || "another firmware")} now, so installing one puts Valeton's firmware back, with the mod. Back up first: what's on the pedal now is erased.`}</span></div>` : ""}
+        ${MODS.map((m) => card(ctx, m, false)).join("")}${ui.loaded.map((m) => card(ctx, m, true)).join("")}
         ${ui.progress ? `<div class="card"><p class="muted" style="font-size:13px;margin-bottom:6px">${esc(ui.progress.label)}</p><progress max="1" value="${ui.progress.f}"></progress></div>` : ""}
         ${ui.result ? `<div class="note ${ui.result.ok ? "good" : "bad"}">${icon(ui.result.ok ? "circle-check" : "alert-triangle", 16)}<span style="white-space:pre-wrap">${esc(ui.result.text)}</span></div>` : ""}
         ${ui.log.length ? `<div class="log">${esc(ui.log.join("\n"))}</div>` : ""}

@@ -15,6 +15,7 @@
 // the app's vector table and loader magic (first 0x100 bytes), the DSP program's header and vector table (first
 // 0x400 bytes).
 import { inspect, storedCrc, checkApp, checkDsp, SECTIONS } from "./gp5flash.js";
+import { ADDRESS as READ_AT, CODE as READ_CODE, FREE_FIX } from "./valetonpatch-code.js";
 
 // Valeton's sections, by version: CRC as stored in the container, and length.
 export const STOCK = {
@@ -22,6 +23,14 @@ export const STOCK = {
 };
 const PATCHABLE = { app: 0x62, presets: 0x65, dsp: 0x63 };
 const BOOT_PATH = { 0x62: 0x100, 0x63: 0x400, 0x65: 0 };
+const MAX_DSP = 0x10000;                              // the DSP program's room (DSP flash 0x4000-0x14000)
+// Thumb-2 BL at DSP address `at` to `to`, as hex bytes
+export function thumbBl(at, to) {
+  const off = to - (at + 4), s = (off >> 24) & 1, j1 = (1 - ((off >> 23) & 1)) ^ s, j2 = (1 - ((off >> 22) & 1)) ^ s;
+  const hi = 0xF000 | (s << 10) | ((off >> 12) & 0x3FF), lo = 0xD000 | (j1 << 13) | (j2 << 11) | ((off >> 1) & 0x7FF);
+  return [hi & 0xFF, hi >> 8, lo & 0xFF, lo >> 8].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+const le32hex = (v) => [0, 8, 16, 24].map((s) => ((v >>> s) & 0xFF).toString(16).padStart(2, "0")).join("");
 export const MOD_FORMAT = "gp5-mod";
 
 export const MODS = [
@@ -41,6 +50,24 @@ export const MODS = [
     patches: [
       { section: 0x63, offset: 0xB8A4, before: "00ee810a", after: "20ee810a", note: "left output: USB return only (vmla -> vmul)" },
       { section: 0x63, offset: 0xB8CE, before: "00ee810a", after: "20ee810a", note: "right output: USB return only (vmla -> vmul)" },
+    ],
+  },
+  {
+    id: "snaptone-read",
+    title: "Back up SnapTones and user IRs",
+    summary: "Lets Launchpad read your SnapTones and user IRs back from the pedal, so a backup on Valeton's firmware " +
+      "holds them too. It adds one small reader to the DSP program, and fixes a bug in Valeton's firmware that can " +
+      "overwrite a SnapTone or IR when something is loaded into a slot that was deleted before.",
+    base: "1.0.6",
+    status: "ready",                                  // on the pedal: reader 2026-12-09/10, store fix 2026-12-11
+    // V1.0.6's DSP handler for 0x7004 (the read that USB 12 25 asks for) is an empty `bx lr`. OpenGP5's own handler
+    // (tools/valeton-read/read_store.c) goes after the DSP program, and the 0x7004 table entry points at it.
+    extend: [{ section: 0x63, at: READ_AT - 0x4000, bytes: READ_CODE, note: "the SnapTone and user IR reader and the store fix (OpenGP5's own code)" }],
+    patches: [
+      { section: 0x63, offset: 0x8E2C - 0x4000, before: le32hex(0x54AD), after: le32hex(READ_AT | 1), note: "DSP command 0x7004 runs the reader" },
+      // Valeton's store write (0x6FEC) frees a deleted slot's old sector again (valetonstore.js); at 0x717E, where it
+      // takes the old entry's sector (ldrh.w r5, [sp, #2]), it calls OpenGP5's fix instead (read_store.c)
+      { section: 0x63, offset: 0x717E - 0x4000, before: "bdf80250", after: thumbBl(0x717E, FREE_FIX), note: "a deleted SnapTone or IR's old storage isn't freed twice" },
     ],
   },
 ];
@@ -106,6 +133,13 @@ export function buildMod(imageBytes, mod) {
   if (!want) throw new ModError(`Launchpad doesn't know Valeton's firmware V${mod.base}.`);
   if (stockVersion(imageBytes) !== mod.base) throw new ModError(`That isn't Valeton's original firmware V${mod.base} (the mod is made for exactly that version, unchanged).`);
   const out = new Map(sections.filter(([t]) => t in PATCHABLE_TYPES).map(([t, d]) => [t, Uint8Array.from(d)]));
+  // built-in mods may add code right after a section's end (mod files can only replace bytes)
+  for (const x of mod.extend || []) {
+    const d = out.get(x.section);
+    if (!d || x.at !== d.length || (x.section === SECTIONS.dsp && d.length + x.bytes.length > MAX_DSP)) throw new ModError(`"${mod.title}" doesn't fit the image.`);
+    const grown = new Uint8Array(d.length + x.bytes.length); grown.set(d); grown.set(x.bytes, d.length);
+    out.set(x.section, grown);
+  }
   let patches = mod.patches;
   if (mod.make) {
     try { patches = mod.make(out.get(SECTIONS.app)); } catch (e) { throw new ModError(`"${mod.title}" couldn't be made from that file: ${e.message}.`); }
@@ -125,11 +159,12 @@ export function buildMod(imageBytes, mod) {
   const errs = [...(patches.some((p) => p.section === SECTIONS.app) ? checkApp(out.get(SECTIONS.app)) : []),
                 ...(patches.some((p) => p.section === SECTIONS.dsp) ? checkDsp(out.get(SECTIONS.dsp)) : [])];
   if (errs.length) throw new ModError("The modded firmware wouldn't start: " + errs.join("; "));
-  const touched = new Set(patches.map((p) => p.section));
+  const touched = new Set([...patches.map((p) => p.section), ...(mod.extend || []).map((x) => x.section)]);
   // sections: only what the mod changes (for a pedal already on Valeton's firmware); all: the whole image with
   // the mod in it (for a pedal running anything else: its DSP needs Valeton's sections back too)
   return { sections: [...out].filter(([t]) => touched.has(t)), all: sections.map(([t, d]) => [t, out.get(t) ?? d]),
-           plan, bytes: plan.reduce((n, p) => n + p.length, 0) };
+           plan: [...(mod.extend || []).map((x) => ({ section: x.section, offset: x.at, length: x.bytes.length, note: x.note || "" })), ...plan],
+           bytes: plan.reduce((n, p) => n + p.length, 0) + (mod.extend || []).reduce((n, x) => n + x.bytes.length, 0) };
 }
 const PATCHABLE_TYPES = Object.fromEntries(Object.values(PATCHABLE).map((t) => [t, true]));
 

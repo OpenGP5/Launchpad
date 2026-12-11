@@ -44,7 +44,7 @@ function contents(ctx) {
       <button class="btn small ghost" data-go="presets">${ctx.state.dreamLive ? "Edit" : "Manage"}</button></div><div class="mini">${rows}</div></section>${backupsCard(ctx, { button: false })}</div>`;
   }
   if (state.pedal?.mode === MODE_STOCK) return `<div class="cols stretch" style="--n:2"><section class="card w-stock"><div class="card-head"><h2>${icon("info-circle", 18)} Before you flash</h2></div>
-    <p class="muted">Installing another firmware erases Valeton's presets. Back them up first. SnapTones and IRs aren't backed up, so keep your original files.</p></section>${backupsCard(ctx)}</div>`;
+    <p class="muted">Installing another firmware erases Valeton's presets, so back them up first. SnapTones and user IRs stay on the pedal; a backup holds them too when the \u201cBack up SnapTones and user IRs\u201d mod is installed (Mods).</p></section>${backupsCard(ctx)}</div>`;
   if (!state.pedal) return backupsCard(ctx);
   return backupsCard(ctx, { button: state.pedal.mode !== MODE_OPEN });   // OpenGP5 firmwares: Back up is in the banner
 }
@@ -66,15 +66,17 @@ export default {
       tiles = [tile(ctx, "w-flash", "flash", "bolt", "Flash", "any firmware, stock or custom"), tile(ctx, "w-backup", "backups", "archive", "Restore", "from a backup file"),
                tile(ctx, "w-mods", "mods", "puzzle", "Mods", "for Valeton's firmware")];
     } else if (p.mode === MODE_OPEN) {
-      world = WORLD[fw] || "w-mods"; deco = fw === "nam" ? "wave-sine" : fw === "dreamcatcher" ? "sparkles" : "bolt";
+      world = WORLD[fw] || "w-mods"; deco = fw === "nam" ? "wave-sine" : fw === "dreamcatcher" ? "sparkles" : fw === "tuner" ? "music" : "puzzle";
       title = p.firmware ? p.firmware.title : "Reading your GP-5…";
       text = "";
       if (p.firmware?.platform) chips.push(`OpenGP5 ${p.firmware.platform}`);
       if (fw === "nam" && state.nam) {
         const i = state.nam.bank.findIndex((s) => s && s.crc === state.nam.playing);
-        chips.push(i >= 0 ? `playing ${String(i + 1).padStart(2, "0")} · ${state.nam.bank[i].name}` : "playing the built-in capture");
-        chips.push(`${state.nam.bank.filter(Boolean).length} of ${state.nam.bank.length} captures`);
-        if (state.nam.layout?.irBank) chips.push(`${(state.nam.cabs || []).filter(Boolean).length} of 12 IRs`);
+        const pr = state.nam.presets, c = state.nam.layout?.presetsFirst && pr?.current >= 0 ? pr.contents[pr.current] : null;
+        if (c) chips.push(`playing P${pr.current + 1} · ${pr.names[pr.current] || (c.slot >= 0 && state.nam.bank[c.slot]?.name) || "no capture"}`);
+        else chips.push(i >= 0 ? `playing ${String(i + 1).padStart(2, "0")} · ${state.nam.bank[i].name}` : "playing the built-in capture");
+        const caps = `${state.nam.bank.filter(Boolean).length} of ${state.nam.bank.length} captures`;   // one chip: the banner stays one line
+        chips.push(state.nam.layout?.irBank ? `${caps}, ${(state.nam.cabs || []).filter(Boolean).length} of 12 IRs` : caps);
       }
       if (fw === "dreamcatcher") {
         if (state.dream) chips.push(`starts on P${state.dream.last + 1}`);

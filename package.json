@@ -1,7 +1,7 @@
 {
   "name": "opengp5-launchpad",
   "productName": "OpenGP5 Launchpad",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Flash, manage and back up a Valeton GP-5 running stock or OpenGP5 firmware.",
   "main": "main.js",
   "type": "commonjs",
@@ -47,6 +47,12 @@
           ]
         },
         {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
           "target": "zip",
           "arch": [
             "x64",
@@ -73,12 +79,15 @@
         }
       ],
       "category": "AudioVideo;Audio",
-      "maintainer": "OpenGP5 <noreply@opengp5.invalid>",
+      "maintainer": "OpenGP5 <355508571+OpenGP5@users.noreply.github.com>",
       "vendor": "OpenGP5",
       "synopsis": "Flash, manage and back up a Valeton GP-5",
       "executableName": "opengp5-launchpad"
     },
     "icon": "build-res/icon.png",
+    "portable": {
+      "artifactName": "${productName} ${version} portable ${arch}.${ext}"
+    },
     "nsis": {
       "artifactName": "${productName} Setup ${version} ${arch}.${ext}"
     },
@@ -113,7 +122,7 @@
   "homepage": "https://github.com/OpenGP5/Launchpad",
   "author": {
     "name": "OpenGP5",
-    "email": "noreply@opengp5.invalid"
+    "email": "355508571+OpenGP5@users.noreply.github.com"
   },
   "license": "MIT"
 }

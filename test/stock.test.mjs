@@ -140,7 +140,8 @@ test("backups: Valeton presets back up, check, and only go back onto Valeton's f
   assert.deepEqual(problems, []);
   const v = restorable(backup, "stock");
   assert.equal(v.ok, true);
-  assert.equal(v.items.length, 100);
+  assert.equal(v.items.filter((it) => it.kind === "valeton").length, 100);
+  assert.equal(v.items.filter((it) => it.kind === "valeton-settings").length, 1);
   for (const k of ["nam", "dreamcatcher", "tuner"]) assert.equal(restorable(backup, k).ok, false);
   // a damaged preset is caught
   const o = JSON.parse(new TextDecoder().decode(bytes));
@@ -182,4 +183,12 @@ test("missed exchanges are retried: clearing all presets survives a pedal that d
   const writes = sim.stock.flashWrites;
   await S.clearAllPresets(link);                 // already blank: only the reset of 51 writes again
   assert.equal(sim.stock.flashWrites - writes, 1);
+});
+
+test("a blank preset table (Valeton installed without Launchpad): saves are ignored, and the error says why", async () => {
+  const { sim, link } = await pedal();
+  sim.stock.map.fill(255);
+  assert.equal(await S.presetTableOk(link), false);
+  const p = await S.readPreset(link, 60); p.volume = p.volume === 37 ? 38 : 37;
+  await assert.rejects(S.writePreset(link, 60, p), /preset table is missing/);
 });

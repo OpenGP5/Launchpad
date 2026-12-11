@@ -106,16 +106,18 @@ function screen(ctx) {
   const { state, esc } = ctx, p = state.pedal, fw = p?.firmware?.kind;
   if (!p) return "";
   if (p.mode === MODE_LOADER) return `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:3cqw;text-align:center">
-      <svg viewBox="0 0 24 24" style="width:18cqw;height:18cqw"><path d="M12 3 2 21h20L12 3z" fill="#e5484d"/><rect x="11" y="9" width="2" height="6" rx="1" fill="#fff"/><circle cx="12" cy="17.6" r="1.1" fill="#fff"/></svg>
+      <svg viewBox="0 0 24 24" style="width:18cqw;height:18cqw" aria-hidden="true"><path d="M12 3 2 21h20L12 3z" fill="#e5484d"/><rect x="11" y="9" width="2" height="6" rx="1" fill="#fff"/><circle cx="12" cy="17.6" r="1.1" fill="#fff"/></svg>
       <div style="font:600 6.5cqw/1.25 var(--font-ui);color:#f4f2ec">When updating<br>Please don't shut down!</div></div>`;
   if (p.mode === MODE_STOCK) return "";                    // drawn inside the pedal (stockScreen)
   if (p.mode !== MODE_OPEN) return "";
   if (!fw) return `<div class="scr-head" style="color:#9aa"><span>OPENGP5</span></div>`;
   if (fw === "nam") {
     const n = state.nam, i = n ? n.bank.findIndex((s) => s && s.crc === n.playing) : -1;
-    const name = i >= 0 ? n.bank[i].name : n ? "built-in" : "";
+    const pr = n?.presets, pf = n?.layout?.presetsFirst && pr?.current >= 0;    // 1.6: always a preset, maybe no capture
+    const name = i >= 0 ? n.bank[i].name : pf ? "no capture" : n ? "built-in" : "";
     const N = n?.layout?.slots || 12, label = n?.layout?.irBank ? "NAM" : "AMP";      // the pedal's own header (1.3: NAM)
-    return `<div class="scr-head" style="color:#ffc72c"><span>${label}</span><span style="color:#8a877f">${i >= 0 ? String(i + 1).padStart(2, "0") + " / " + N : "built-in"}</span></div>
+    const right = pf ? `P${pr.current + 1}` : i >= 0 ? String(i + 1).padStart(2, "0") + " / " + N : "built-in";
+    return `<div class="scr-head" style="color:#ffc72c"><span>${label}</span><span style="color:#8a877f">${right}</span></div>
       <div class="scr-name"><span>${esc(name)}</span></div><div class="scr-foot" style="color:#ffc72c"><i></i></div>`;
   }
   if (fw === "dreamcatcher") {

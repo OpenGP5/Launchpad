@@ -36,13 +36,13 @@ function text(d, v) {
 }
 
 export default {
-  id: "live", title: "Live", icon: "adjustments-horizontal", world: "w-mods",
+  id: "live", title: "Live", icon: "adjustments-horizontal", world: "w-live",
   available: (state) => !!state.params?.desc?.some(shown) && !["dreamcatcher", "nam"].includes(state.pedal?.firmware?.kind),
   render(ctx) {
     const { esc, icon, state } = ctx, fw = state.pedal?.firmware || {}, ds = desc(ctx);
     if (L.serial !== state.pedalSerial) Object.assign(L, { serial: state.pedalSerial, vals: null, presets: null, err: null }), L.texts.clear(), L.local.clear();
     const chips = [fw.title && fw.version ? `${fw.title} ${fw.version}` : fw.title, fw.meta?.author ? `by ${fw.meta.author}` : null].filter(Boolean);
-    const head = ctx.banner("w-mods", "adjustments-horizontal", "Live", "", { chips });
+    const head = ctx.banner("w-live", "adjustments-horizontal", "Live", "", { chips });
     if (!ds.length) return head + `<section class="card"><p class="muted">This firmware describes no settings.</p></section>`;
     const groups = [];
     const hide = hiddenGroups(ds);
@@ -78,7 +78,7 @@ export default {
         ${p.used[i] ? `<button class="btn small" data-load="${i}">Load</button>` : ""}
         <button class="btn small ${p.used[i] ? "ghost" : ""}" data-save="${i}" title="Save the current sound here">${icon("device-floppy", 15)} Save</button></div>`).join("")}</div></section>` : "";
     return head + `<div class="note bad" data-live-err ${L.err ? "" : "hidden"}><span>${esc(L.err || "")}</span></div>
-      <div class="cols w-mods" style="--n:2;--fc:var(--world)"><div class="stack" style="gap:var(--gap)">${cards}</div><div class="stack" style="gap:var(--gap)">${presets}
+      <div class="cols w-live" style="--n:2;--fc:var(--world)"><div class="stack" style="gap:var(--gap)">${cards}</div><div class="stack" style="gap:var(--gap)">${presets}
       <p class="faint" style="font-size:12.5px">From the firmware's own description: what it calls its settings, their ranges and units. Changes play at once; the pedal's own controls show up here within a moment.</p></div></div>`;
   },
   mount(root, ctx) {
@@ -218,4 +218,6 @@ function wire(root, box) {
     e.preventDefault(); set(d, to);
   });
   knob.addEventListener("dblclick", () => set(d, d.def));
+  typeIn(box, { label: d.name, texts: () => Array.from({ length: d.max - d.min + 1 }, (_, x) => text(d, d.min + x)),
+    current: () => (L.vals?.[d.id] ?? d.min) - d.min, set: (x) => set(d, d.min + x), enabled: () => !!L.vals });
 }

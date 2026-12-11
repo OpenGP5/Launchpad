@@ -6,14 +6,16 @@
 // back. "Hear it live" makes the pedal play the preset and sends each change to its edit buffer only (RAM): the
 // pedal's own preset stays as it was until saved.
 import * as S from "../lib/stockpresets.js";
+import { makeValetonIr, uploadMessage, IR_RATE } from "../lib/valetonstore.js";
+import { decodeIr } from "../lib/cabir.js";
 import { inspect } from "../lib/gp5flash.js";
 import { catalogFromImage, loadSavedCatalog, saveCatalog, modelFor, formatValue, snap, BLOCK_NAMES, BLOCK_SHORT, hex } from "../lib/stockcat.js";
 
-const ui = { banks: null, banksFor: null, wipe: null, sel: null, base: null, draft: null, block: null, live: false, result: null, filter: "", cat: undefined, serial: -1, busyText: null };
+const ui = { banks: null, banksFor: null, wipe: null, sel: null, autoFor: null, base: null, draft: null, block: null, live: false, result: null, filter: "", cat: undefined, serial: -1, busyText: null };
 const clone = (p) => structuredClone(p);
-// "Play each preset as I move to it": kept on this computer, on unless switched off
+// "Play each preset as I move to it": kept on this computer, off until switched on
 const FOLLOW_KEY = "stock-follow";
-const follow = () => { try { return localStorage.getItem(FOLLOW_KEY) !== "0"; } catch { return true; } };
+const follow = () => { try { return localStorage.getItem(FOLLOW_KEY) === "1"; } catch { return false; } };
 const setFollow = (on) => { try { localStorage.setItem(FOLLOW_KEY, on ? "1" : "0"); } catch { /* this session only */ } };
 const two = S.label;
 const catalog = () => (ui.cat === undefined ? (ui.cat = loadSavedCatalog()) : ui.cat);
@@ -194,7 +196,7 @@ function cleanCard(ctx) {
   if (!open) return `<section class="card w-stock" style="margin-top:var(--gap)">${head}
     <p class="faint" style="font-size:13px;margin-top:6px">Clear all presets, SnapTones or user IRs at once.</p></section>`;
   return `<section class="card w-stock" style="margin-top:var(--gap)">${head}<div id="cleanbody">
-    <p class="muted" style="margin-bottom:12px">Presets can be restored from a backup. SnapTones and IRs can't, so keep your original files.</p>
+    <p class="muted" style="margin-bottom:12px">All of it can be restored from a backup. SnapTones and user IRs are in a backup when the \u201cBack up SnapTones and user IRs\u201d mod is installed (Mods).</p>
     ${ui.wipe ? `<div style="margin-bottom:10px"><p class="muted" style="font-size:12.5px;margin-bottom:6px">${esc(ui.wipe.label)}</p><progress max="1" value="${ui.wipe.f}"></progress></div>` : ""}
     <div class="list">
       <div class="item tall"><span class="main"><span class="name">All 100 presets</span><span class="sub">Each becomes a blank “GP-5” preset, 00–49 included</span></span>
@@ -202,7 +204,8 @@ function cleanCard(ctx) {
       <div class="item tall"><span class="main"><span class="name">SnapTones</span><span class="sub">${used("snaptone") === null ? "reading…" : `${used("snaptone")} of 80 slots in use`}</span></span>
         <button class="btn small danger" data-wipe="snaptone" ${busy || !v106 || !used("snaptone") ? "disabled" : ""}>${icon("trash", 15)} Delete all SnapTones</button></div>
       <div class="item tall"><span class="main"><span class="name">User IRs</span><span class="sub">${used("ir") === null ? "reading…" : `${used("ir")} of 20 slots in use`} · the built-in cabs stay</span></span>
-        <button class="btn small danger" data-wipe="ir" ${busy || !v106 || !used("ir") ? "disabled" : ""}>${icon("trash", 15)} Delete all user IRs</button></div>
+        <span class="row" style="gap:6px"><button class="btn small" data-irload ${busy || !v106 || used("ir") === null || used("ir") >= 20 ? "disabled" : ""}>${icon("upload", 15)} Load IR</button>
+        <button class="btn small danger" data-wipe="ir" ${busy || !v106 || !used("ir") ? "disabled" : ""}>${icon("trash", 15)} Delete all user IRs</button></span></div>
     </div></div></section>`;
 }
 
@@ -224,7 +227,18 @@ export function renderStock(ctx) {
 
 // ------------------------------------------------------------------ doing
 
-async function open(ctx, n) {
+// Arriving with nothing chosen: open the preset the pedal plays, so the editor isn't empty (once per pedal; quietly).
+function openPlaying(ctx) {
+  const { state } = ctx, st = state.stock;
+  if (ui.sel !== null || ui.autoFor === state.pedalSerial || !st?.list || !(st.current >= 0)) return;
+  if (state.busy) {                                   // the pedal is still answering something else: a moment later
+    clearTimeout(ui.autoTimer); ui.autoTimer = setTimeout(() => { if (document.querySelector(".stockgrid")) openPlaying(ctx); }, 300); return;
+  }
+  ui.autoFor = state.pedalSerial;
+  open(ctx, st.current, { quiet: true });
+}
+
+async function open(ctx, n, { quiet = false } = {}) {
   const hadFocus = document.activeElement?.dataset?.sel !== undefined;
   if (dirty() && !(await ctx.confirm("Leave your changes?", `Preset ${two(ui.sel)} has changes that aren't saved on the pedal.`, "Leave them", true))) return;
   ui.result = null;
@@ -232,7 +246,7 @@ async function open(ctx, n) {
     const p = await ctx.withLink("Reading the preset", (link) => S.readPreset(link, n));
     ui.sel = n; ui.base = p; ui.draft = clone(p);
     ui.block = ui.block ?? 3;
-    const t = contents(p); if (t) setTimeout(() => ctx.say(t), 300);
+    const t = contents(p); if (t && !quiet) setTimeout(() => ctx.say(t), 300);
     if (ui.live) await goLive(ctx);
   } catch (e) { ui.result = { ok: false, text: e.message }; }
   ctx.render();
@@ -303,7 +317,7 @@ export async function useFactory(ctx, factory) {
   if (!model || model.realFactory || !factory) return false;
   model.factory = factory; model.realFactory = true;
   model.dirty = false; model.edit = model.read(model.current);
-  ui.sel = ui.base = ui.draft = null; ui.result = null;
+  ui.sel = ui.base = ui.draft = null; ui.result = null; ui.autoFor = null;   // open the playing one again
   await ctx.reloadStock();
   ctx.say("The pretend pedal now has Valeton's 50 factory presets.");
   return true;
@@ -315,16 +329,34 @@ function tryFactory(ctx, f) {
 }
 const WIPE = {
   presets: { title: "Clear all 100 presets?", text: "All 100 presets become blank “GP-5” presets, the factory ones included. Takes about a minute.\n\nBack up first to keep any of them.", ok: "Clear presets" },
-  snaptone: { title: "Delete all SnapTones?", text: "All SnapTones on the pedal are deleted. This can't be undone, and Launchpad can't back them up.", ok: "Delete SnapTones", check: "I have my original SnapTone files, or don't need them" },
-  ir: { title: "Delete all user IRs?", text: "All user IRs are deleted; the built-in cabs stay. This can't be undone, and Launchpad can't back them up.", ok: "Delete IRs", check: "I have my original IR files, or don't need them" },
+  snaptone: { title: "Delete all SnapTones?", text: "All SnapTones on the pedal are deleted. This can't be undone. Back them up first (with the \u201cBack up SnapTones and user IRs\u201d mod installed).", ok: "Delete SnapTones", check: "I have my original SnapTone files, or don't need them" },
+  ir: { title: "Delete all user IRs?", text: "All user IRs are deleted; the built-in cabs stay. This can't be undone. Back them up first (with the \u201cBack up SnapTones and user IRs\u201d mod installed).", ok: "Delete IRs", check: "I have my original IR files, or don't need them" },
 };
 export function mountStock(root, ctx) {
   const { state } = ctx, d = ui.draft;
+  if (ui.banksFor === state.pedalSerial) openPlaying(ctx);
   if (state.stock?.list && ui.banksFor !== state.pedalSerial && !state.busy) {      // read the SnapTone / IR lists once
     ui.banksFor = state.pedalSerial;
     ctx.withLink("Reading SnapTones", async (link) => ({ snaptone: await S.listBank(link, "snaptone"), ir: await S.listBank(link, "ir") }))
-      .then((b) => { ui.banks = b; ctx.render(); }).catch((e) => { ui.banksFor = null; ui.result = { ok: false, text: e.message }; ctx.render(); });
+      .then((b) => { ui.banks = b; ctx.render(); openPlaying(ctx); }).catch((e) => { ui.banksFor = null; ui.result = { ok: false, text: e.message }; ctx.render(); });
   }
+  root.querySelector("[data-irload]")?.addEventListener("click", async () => {   // a .wav into the first free user IR slot
+    const f = await ctx.openFile("Choose a cab IR", [{ name: "Impulse response", extensions: ["wav", "wave"] }]);
+    if (!f) return;
+    const slot = (ui.banks?.ir || []).findIndex((x) => !x.used);
+    if (slot < 0) { ui.result = { ok: false, text: "All 20 user IR slots are in use." }; return ctx.render(); }
+    ui.result = null;
+    try {
+      const { samples } = await decodeIr(f.bytes, IR_RATE);
+      const item = makeValetonIr(samples, f.name.replace(/\.[^.]*$/, ""), slot);
+      await ctx.withLink("Loading the IR", async (link) => {
+        if (!(await S.uploadSlot(link, "ir", slot, uploadMessage(item)))) throw new Error("The pedal didn't confirm the IR. Try again.");
+        ui.banks = { ...ui.banks, ir: await S.listBank(link, "ir") };
+      });
+      ui.result = { ok: true, text: `Loaded \u201c${item.name}\u201d as user IR ${slot + 1}. Without the \u201cBack up SnapTones and user IRs\u201d mod, restart the pedal (unplug, plug back in) before you load another: Valeton's firmware can lose track of its storage.` };
+    } catch (e) { ui.result = { ok: false, text: e.message }; }
+    ctx.render();
+  });
   root.querySelectorAll("[data-wipe]").forEach((btn) => btn.onclick = async () => {
     const what = btn.dataset.wipe, w = WIPE[what];
     if (what === "presets") {

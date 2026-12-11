@@ -31,7 +31,7 @@ export function imageKind(bytes) {
   if (v < 0) return { kind: "stock", title: lines.find((l) => l.type === 0x62)?.stock ? "Valeton's firmware" : "a Valeton-based firmware", platform: null };
   const platform = new TextDecoder().decode(code.subarray(v + 8, v + 20)).split("\0")[0];
   for (const [kind, f] of Object.entries(FIRMWARES))
-    if (f.marks.length && f.marks.every((m) => findText(code, m) >= 0)) return { kind, title: f.title, platform };
+    if (f.marks.some((m) => findText(code, m) >= 0)) return { kind, title: f.title, platform };
   return { kind: "opengp5", title: FIRMWARES.opengp5.title, platform };
 }
 

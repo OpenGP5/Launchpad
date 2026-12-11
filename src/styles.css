@@ -1,9 +1,12 @@
 /* OpenGP5 Launchpad. Two themes share one layout; every colour and size is a token below.
- *   :root (base):  the shared tokens: sizes, and each part of the pedal's own colour (NAM butter, Dreamcatcher
- *                  lavender, Valeton sage, flashing sky, backups peach, mods aqua) for its banner, rail chip and tiles.
- *                  Never shown on its own: Settings always picks one of the two themes below.
- *   studio:        Light. White panels on a soft gradient; darker "-strong" world colours for text on white.
- *   stage:         Dark. Deep black, deeper world fills; keeps the base's "-strong" colours (they're made for dark).
+ *   :root (base):  sizes, and the dark theme: black, neutral grey panels, white text. Each part has its own pastel
+ *                  (NAM yellow, Dreamcatcher lavender, Valeton green, Flash blue, Backups peach, Mods teal, Developer
+ *                  pink, Live lime) for its banner, the selected rail button and tiles, with a dark ink on it and a
+ *                  strong version for icons and lines. The pastels share one lightness and strength (OKLCH 0.90 / 0.065,
+ *                  inks 0.33, strong 0.52 light / 0.80 dark), so none shouts over the others.
+ *   studio:        Light: the same pastels on white and neutral greys, near-black text.
+ *   stage:         Dark: the base as it is.
+ * Separate on purpose: the pedal drawing (the real hardware) and Dreamcatcher's section colours (its screen's).
  *   Settings offers Match system / Light / Dark (views/settings.js applyTheme).
  * Type: Atkinson Hyperlegible Next (everything) and Atkinson Hyperlegible Mono (numbers, readouts). SIL OFL (fonts/). */
 
@@ -18,54 +21,59 @@
   /* corners, one scale: surfaces (cards, banners, the pedal panel, dialogs) 18; what sits inside them (lists, inputs,
    * drop areas, notes, toggles) 10; small things inside those (segment buttons, chips, badges) 7; buttons and pills round */
   --r-sm: 7px; --r-md: 10px; --r-lg: 18px; --r-xl: 18px; --r-pill: 999px;
-  --gap: 12px; --pad: 16px; --rail: 64px; --panel: 292px; --top: 52px;
+  --gap: 12px; --pad: 16px; --rail: 152px; --panel: 292px; --top: 52px;
 
-  /* graphite */
-  --canvas: #141318; --canvas-2: #19181e; --surface: #1f1e25; --surface-2: #27262e; --surface-3: #312f38;
-  --line: #2e2d35; --line-strong: #403e48;
-  --text: #f4f2ee; --text-2: #b5b1ab; --text-3: #a29e98; --control: #6d6b75;
-  --accent: #f4f2ee; --on-accent: #141318; --focus: #3cc0c1;   /* focus: OpenGP5 Teal (docs/platform/palette.md) */
-  --good: #8fd6a4; --warn: #f2c25b; --bad: #f08b84;
-  /* the worlds: fill, ink on it, and a strong version for icons, dots and lines */
-  --nam: #f6df8a;    --nam-ink: #3b300c;    --nam-strong: #f0c93e;
-  --dream: #d9ccff;  --dream-ink: #2b2150;  --dream-strong: #a98bff;
-  --stock: #cfe8c4;  --stock-ink: #213a1a;  --stock-strong: #8cca74;
-  --flash: #c9def0;  --flash-ink: #16334a;  --flash-strong: #74b4e6;
-  --backup: #f5d2c2; --backup-ink: #4a2414;  --backup-strong: #ee9f7c;
-  --mods: #c8e7e6;   --mods-ink: #143b3a;   --mods-strong: #6ccbc6;
-  --home: #e9e4dc;   --home-ink: #24211c;   --home-strong: #e9e4dc;
+  /* dark: black background, neutral grey panels, white text; the light theme overrides all of it below */
+  --canvas: #000000; --canvas-2: #0a0a0a; --surface: #161616; --surface-2: #232323; --surface-3: #313131;
+  --line: #262626; --line-strong: #383838;
+  --text: #f4f4f4; --text-2: #bdbdbd; --text-3: #a6a6a6; --control: #707070;
+  --accent: #f4f4f4; --on-accent: #000000; --focus: #86c5fa;
+  --good: #a6e3a1; --warn: #f9e2af; --bad: #f38ba8;
+  --meter-ok: #6fbf7f; --meter-warn: #e0a83a; --meter-bad: #ec6a6a;
+  /* the worlds: pastel fill, ink on it (9:1), and a strong version for icons, dots and lines (Live is never in the
+   * same rail as Valeton's page) */
+  --nam: #ebdeae; --nam-ink: #413400; --nam-strong: #d2bd70;
+  --dream: #e4d5ff; --dream-ink: #3b2c54; --dream-strong: #c7aff5;
+  --stock: #c4eac4; --stock-ink: #1b3f1d; --stock-strong: #95cf96;
+  --flash: #bbe3ff; --flash-ink: #0f3857; --flash-strong: #86c5fa;
+  --backup: #ffd1bb; --backup-ink: #522814; --backup-strong: #f4a988;
+  --mods: #abeceb; --mods-ink: #004040; --mods-strong: #65d2d2;
+  --dev: #ffcde8; --dev-ink: #4e253e; --dev-strong: #eda4cc;
+  --live: #d4e6b7; --live-ink: #2d3b0e; --live-strong: #afc981;
+  --home: #e8e8ec; --home-ink: #1c1c1f; --home-strong: #e8e8ec;
   --pedal-body: #2b2a31; --pedal-edge: #3e3d46; --pedal-screen: #0b0a08;
   --bg-image: none; --shadow: none;
 }
 :root[data-theme="studio"] {
-  --canvas: #f3eff6; --canvas-2: #ece7f1; --surface: #ffffff; --surface-2: #f6f3f8; --surface-3: #ebe6f0;
-  --line: #e6e0ec; --line-strong: #d3ccdb;
-  --text: #17151b; --text-2: #5d5966; --text-3: #69656f; --control: #8f8b95;
-  --accent: #17151b; --on-accent: #ffffff; --focus: #247475;   /* Teal dark */
-  --good: #2e8a4f; --warn: #936509; --bad: #c2413a;
-  --nam-strong: #93700d; --dream-strong: #7a5ae8; --stock-strong: #43832f; --flash-strong: #2c78b8; --backup-strong: #b35d3a; --mods-strong: #23817c; --home-strong: #17151b;
-  --home: #17151b; --home-ink: #ffffff; --pedal-shadow: 0.22;
-  --shadow: 0 1px 2px rgba(40, 20, 60, 0.05), 0 6px 20px rgba(40, 20, 60, 0.06);
-  --bg-image: radial-gradient(1100px 640px at 100% 0%, #f7e1e8 0%, transparent 60%), radial-gradient(900px 600px at 0% 100%, #dfe3f8 0%, transparent 60%);
+  /* light: white and neutral greys, near-black text; the pastels as in dark, their strong versions darker (5:1 on white) */
+  --canvas: #f1f1f3; --canvas-2: #e9e9ec; --surface: #ffffff; --surface-2: #f5f5f7; --surface-3: #e9e9ed;
+  --line: #e4e4e8; --line-strong: #d0d0d6;
+  --text: #1c1c1f; --text-2: #505054; --text-3: #5c5c61; --control: #838388;
+  --accent: #1c1c1f; --on-accent: #ffffff; --focus: #196ea9;
+  --good: #307820; --warn: #915c13; --bad: #d00f38;
+  --meter-ok: #3f9a52; --meter-warn: #d2900f; --meter-bad: #d6443c;
+  --nam: #ebdeae; --nam-ink: #413400; --nam-strong: #7f6700;
+  --dream: #e4d5ff; --dream-ink: #3b2c54; --dream-strong: #7457a3;
+  --stock: #c4eac4; --stock-ink: #1b3f1d; --stock-strong: #357a3a;
+  --flash: #bbe3ff; --flash-ink: #0f3857; --flash-strong: #196ea9;
+  --backup: #ffd1bb; --backup-ink: #522814; --backup-strong: #a04f27;
+  --mods: #abeceb; --mods-ink: #004040; --mods-strong: #007d7e;
+  --dev: #ffcde8; --dev-ink: #4e253e; --dev-strong: #984979;
+  --live: #d4e6b7; --live-ink: #2d3b0e; --live-strong: #597417;
+  --home: #1c1c1f; --home-ink: #ffffff; --home-strong: #1c1c1f; --pedal-shadow: 0.22;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.05), 0 6px 20px rgba(0, 0, 0, 0.06);
+  --bg-image: none;
 }
-:root[data-theme="stage"] {
-  --canvas: #0b0a09; --canvas-2: #100f0d; --surface: #161513; --surface-2: #1e1c19; --surface-3: #282521;
-  --line: #27241f; --line-strong: #38342e;
-  --text: #f1ece4; --text-2: #aaa296; --text-3: #938d85; --control: #6a6762;
-  --accent: #e8b65a; --on-accent: #1a1206; --focus: #e8b65a;
-  --nam: #3a2f0e; --nam-ink: #f7dd86; --dream: #2a2148; --dream-ink: #d4c6ff; --stock: #1c2e17; --stock-ink: #bfe4ad;
-  --flash: #142838; --flash-ink: #b3d6f2; --backup: #3a2016; --backup-ink: #f6c4ab; --mods: #12302f; --mods-ink: #ade3e0;
-  --home: #e8b65a; --home-ink: #1a1206; --home-strong: #e8b65a;
-}
+:root[data-theme="stage"] { }                         /* Mocha: the :root colours above */
 
 * { box-sizing: border-box; }
 html, body { height: 100%; }
 body { margin: 0; background: var(--canvas); background-image: var(--bg-image); color: var(--text); font: 14.5px/1.5 var(--font-ui);
        -webkit-font-smoothing: antialiased; overflow: hidden; }
 button, input, select, textarea { font: inherit; color: inherit; }
-:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }   /* drawn just inside the edge: scrolling lists, the rail and rounded panels clip anything outside */
+h1[tabindex="-1"]:focus-visible { outline: none; }                /* a page's title takes focus for screen readers; no ring */
 main:focus-visible, .panel:focus-visible { outline: none; }
-.item:focus-visible { outline-offset: -2px; }                      /* inside rows: lists clip their edges */   /* focused by the app when a section opens, not by the user */
 h1, h2, h3 { font-weight: 750; letter-spacing: -0.01em; margin: 0; line-height: 1.2; }
 h1 { font-size: 26px; } h2 { font-size: 16.5px; } h3 { font-size: 15px; }
 p { margin: 0; }
@@ -82,6 +90,8 @@ p { margin: 0; }
 .w-flash { --tile: var(--flash); --tile-ink: var(--flash-ink); --world: var(--flash-strong); }
 .w-backup { --tile: var(--backup); --tile-ink: var(--backup-ink); --world: var(--backup-strong); }
 .w-mods { --tile: var(--mods); --tile-ink: var(--mods-ink); --world: var(--mods-strong); }
+.w-dev { --tile: var(--dev); --tile-ink: var(--dev-ink); --world: var(--dev-strong); }
+.w-live { --tile: var(--live); --tile-ink: var(--live-ink); --world: var(--live-strong); }
 .w-home { --tile: var(--home); --tile-ink: var(--home-ink); --world: var(--home-strong); }
 
 /* ---- shell ---- */
@@ -91,6 +101,7 @@ p { margin: 0; }
    draws its window buttons over the right end (Window Controls Overlay), so the bar leaves that room. */
 .topbar { grid-row: 1; grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; padding: 0 14px; }
 .mac .topbar { padding-left: 88px; }
+.mac.fullscreen .topbar { padding-left: 12px; }   /* full screen: no window buttons; in line with the rail */
 .wco .topbar { padding-right: 10px; }
 /* Windows / Linux: Launchpad's own window buttons, a small circle on hover; close turns red */
 .winctl { display: flex; align-items: center; gap: 4px; margin-left: 6px; }
@@ -98,32 +109,44 @@ p { margin: 0; }
   color: var(--text-2); background: transparent; border: 0; transition: background 0.12s, color 0.12s; }
 .winctl button:hover { background: color-mix(in srgb, var(--text) 20%, transparent); color: var(--text); }
 .winctl button:active { background: color-mix(in srgb, var(--text) 28%, transparent); }
-.winctl button.close:hover, .winctl button.close:active { background: #d92d3a; color: #fff; }
-.winctl button:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--focus); }
+.winctl button.close:hover, .winctl button.close:active { background: #d20f39; color: #eff1f5; }   /* Latte red */
+.winctl button:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--focus); }
 .topbar .spacer { flex: 1; }
 .conn { display: inline-flex; align-items: center; gap: 9px; height: 32px; padding: 0 12px 0 10px; border-radius: var(--r-pill);
         background: var(--surface); border: 1px solid var(--line); font-size: 13px; box-shadow: var(--shadow); }
+.conn .conn-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 520px; }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-3); flex: none; }
 .dot.on { background: var(--good); animation: alive 2s ease-out infinite; }
 @keyframes alive { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--good) 70%, transparent); } 70%, 100% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--good) 0%, transparent); } }
 .dot.busy { background: var(--warn); }
 
-.rail { grid-row: 2; grid-column: 1; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 4px 0 14px; }
+/* The rail: each section's icon with its name beside it; narrow or zoomed-in windows put the name under the icon.
+   The name is the button's name for screen readers too. */
+.rail { grid-row: 2; grid-column: 1; display: flex; flex-direction: column; align-items: stretch; gap: 6px; padding: 4px 0 14px 12px;
+        overflow-y: auto; scrollbar-width: thin; }   /* zoomed in: it scrolls rather than cutting sections off */
 .rail .gap { flex: 1; }
-.rail button { width: 42px; height: 42px; border-radius: var(--r-md); border: 0; cursor: pointer; position: relative; display: grid; place-items: center;
-               background: color-mix(in srgb, var(--world, var(--text-3)) 14%, transparent); color: var(--world, var(--text-2)); transition: background 0.12s, transform 0.12s; }
-.rail button:hover { background: color-mix(in srgb, var(--world, var(--text-3)) 26%, transparent); }
+.rail button { height: 42px; border-radius: var(--r-md); border: 0; cursor: pointer; position: relative; display: flex; align-items: center; gap: 10px;
+               padding: 0 12px 0 11px; font: 600 13.5px var(--font-ui); text-align: left;
+               background: transparent; color: var(--world, var(--text-2)); transition: background 0.12s, transform 0.12s; }   /* plain: the colour on the icon only */
+.rail button .icon { flex: none; }
+.rail button .label { color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rail button:hover { background: var(--surface-2); }
 .rail button[aria-current="page"] { background: var(--tile, var(--surface-3)); color: var(--tile-ink, var(--text)); }
+.rail button[aria-current="page"] .label { color: inherit; }
 .rail button.plain { --world: var(--text-2); }
-.rail .tip { position: absolute; left: 52px; white-space: nowrap; background: var(--surface-3); color: var(--text); font-size: 12.5px; font-weight: 600;
-             padding: 4px 10px; border-radius: var(--r-sm); pointer-events: none; opacity: 0; transform: translateX(-4px); transition: 0.12s; z-index: 5; }
-.rail button:hover .tip, .rail button:focus-visible .tip { opacity: 1; transform: none; }
+@media (max-width: 880px) {                          /* narrow (or zoomed in): the name under the icon, still always shown */
+  .app { --rail: 82px; }
+  .rail { align-items: center; padding-left: 0; gap: 6px; }
+  .rail button { width: 72px; height: auto; min-height: 54px; flex-direction: column; justify-content: center; gap: 3px; padding: 6px 2px; }
+  .rail button .label { font-size: 11.5px; max-width: 68px; }
+}
 
-main { grid-row: 2; grid-column: 2; overflow-x: hidden; overflow-y: auto; min-width: 0; padding: 0 2px 20px; }
+main { grid-row: 2; grid-column: 2; overflow-x: hidden; overflow-y: auto; min-width: 0; padding: 0 14px 20px;
+       margin: 0 calc(-1 * var(--gap)); }   /* the gaps beside it are room for the cards' shadows (scrolling clips at its edge) */
 .panel { grid-row: 2; grid-column: 3; margin: 0 14px 14px 0; border-radius: var(--r-xl); background: var(--surface); border: 1px solid var(--line);
          box-shadow: var(--shadow); display: flex; flex-direction: column; overflow: hidden; }
 @media (max-width: 1120px) {
-  .app { grid-template-columns: var(--rail) minmax(0, 1fr); } .panel { display: none; } .topbar { grid-column: 1 / -1; } main { padding-right: 14px; }
+  .app { grid-template-columns: var(--rail) minmax(0, 1fr); } .panel { display: none; } .topbar { grid-column: 1 / -1; } main { padding-right: 14px; margin-right: 0; }
   .conn { cursor: pointer; } .conn::after { content: "▾"; font-size: 10px; color: var(--text-3); margin-left: -2px; }
   .app.panel-open .panel { display: flex; position: fixed; z-index: 30; right: 14px; top: calc(var(--top) + 4px); bottom: 14px; width: var(--panel); margin: 0;
     box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45); animation: drawer 0.16s ease-out; }
@@ -142,16 +165,21 @@ main { grid-row: 2; grid-column: 2; overflow-x: hidden; overflow-y: auto; min-wi
 .card-head h2 .icon { color: var(--world, var(--text-2)); }
 .cols { display: grid; gap: var(--gap); grid-template-columns: repeat(var(--n, 2), minmax(0, 1fr)); align-items: start; }
 .cols.stretch { align-items: stretch; }
-@media (max-width: 1000px) { .cols { grid-template-columns: minmax(0, 1fr); } }
+.cols.wide-first { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }   /* a list beside a smaller card */
+.item .name.wrap { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+@media (max-width: 1000px) { .cols, .cols.wide-first { grid-template-columns: minmax(0, 1fr); } }
 
 /* the coloured banner that opens every section */
 .banner { position: relative; overflow: hidden; border-radius: var(--r-xl); padding: 18px 22px; background: var(--tile); color: var(--tile-ink);
-          display: flex; align-items: center; gap: 18px; min-height: 104px; margin-bottom: var(--gap); }
-.banner .deco { order: 3; flex: none; opacity: 0.18; pointer-events: none; display: flex; margin: -6px 0 -6px 4px; }
-.banner .text { order: 1; flex: 1; min-width: 0; position: relative; }
+          display: flex; flex-wrap: wrap; align-items: center; gap: 14px 18px; min-height: 104px; margin-bottom: var(--gap); }
+.banner { padding-right: 128px; }                    /* room for the drawing on the right */
+/* a narrow content area (small window, zoom, the pedal panel beside it): no drawing, so the buttons get its room */
+main { container-type: inline-size; }
+.banner .deco { position: absolute; right: 22px; top: 50%; transform: translateY(-50%); opacity: 0.18; pointer-events: none; display: flex; }
+.banner .text { order: 1; flex: 1 1 260px; min-width: 0; position: relative; }   /* narrow or zoomed: the buttons go under the title */
 .banner h1 { font-size: 25px; }
 .banner p { margin-top: 4px; max-width: 70ch; opacity: 0.82; font-size: 14px; }
-.banner .actions { order: 2; display: flex; gap: 8px; position: relative; flex-wrap: nowrap; }
+.banner .actions { order: 2; display: flex; gap: 8px; position: relative; flex-wrap: wrap; }
 .banner .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
 .banner .chip { font: 650 12.5px/1 var(--font-ui); font-variant-numeric: tabular-nums; padding: 6px 9px; border-radius: var(--r-sm); background: color-mix(in srgb, var(--tile-ink) 12%, transparent); }
 .banner .btn { border-color: transparent; background: color-mix(in srgb, var(--tile-ink) 12%, transparent); color: var(--tile-ink); }
@@ -159,8 +187,10 @@ main { grid-row: 2; grid-column: 2; overflow-x: hidden; overflow-y: auto; min-wi
 .banner .btn.primary { background: var(--tile-ink); color: var(--tile); }
 .banner .btn.primary:hover { filter: brightness(1.15); }
 .banner .btn:disabled { opacity: 0.45; }
+/* (after the rules above, so it wins) */
+@container (max-width: 900px) { .banner { padding-right: 22px; } .banner .deco { display: none; } }
 @media (max-height: 760px) {                     /* short windows: more room for the content */
-  .banner { min-height: 0; padding: 12px 18px; } .banner h1 { font-size: 21px; } .banner .chips { margin-top: 6px; }
+  .banner { min-height: 0; padding-top: 12px; padding-bottom: 12px; padding-left: 18px; } .banner h1 { font-size: 21px; } .banner .chips { margin-top: 6px; }
   .banner .deco svg { width: 56px; height: 56px; }
 }
 
@@ -176,6 +206,8 @@ main { grid-row: 2; grid-column: 2; overflow-x: hidden; overflow-y: auto; min-wi
 .btn.icon-only { width: 30px; padding: 0; position: relative; }
 .btn.icon-only::before { content: ""; position: absolute; inset: -4px; }   /* 38 px to hit, 30 px to see */
 .btn:disabled { cursor: not-allowed; filter: none; opacity: 0.55; }
+.btn.soft { background: var(--tile, var(--surface-2)); color: var(--tile-ink, var(--text)); border-color: color-mix(in srgb, var(--tile-ink, var(--text)) 35%, transparent); }
+.btn.soft:hover { background: color-mix(in srgb, var(--tile-ink, var(--text)) 10%, var(--tile, var(--surface-2))); }   /* the world's soft colours, for a main action that sits among plain buttons */
 .btn.primary:disabled { background: var(--surface-3); color: var(--text-3); border-color: transparent; opacity: 1; }   /* clearly off, not a faded colour */
 
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(168px, 1fr)); gap: var(--gap); margin-bottom: var(--gap); }
@@ -191,6 +223,7 @@ main { grid-row: 2; grid-column: 2; overflow-x: hidden; overflow-y: auto; min-wi
 .pill { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 9px; border-radius: var(--r-pill); font-size: 11.5px; font-weight: 700;
         background: var(--surface-3); color: var(--text-2); white-space: nowrap; }
 .pill.world { background: var(--tile); color: var(--tile-ink); }
+.pill.btn-size { height: 30px; padding: 0 12px; font-size: 12.5px; gap: 7px; }   /* a state shown in a row of small buttons, as tall as they are */
 .pill.warn { background: color-mix(in srgb, var(--warn) 18%, var(--surface)); color: var(--text); }
 .sub-head { display: flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--text-2); margin: 16px 0 8px; }
 button.link { background: none; border: 0; padding: 0; color: var(--world, var(--text)); text-decoration: underline; cursor: pointer; font-weight: 650; }
@@ -207,6 +240,7 @@ button.link { background: none; border: 0; padding: 0; color: var(--world, var(-
 .item.tall { height: auto; min-height: 52px; padding: 8px 12px; }
 .item.pick { cursor: pointer; } .item.pick:hover { background: var(--surface-2); }
 .item.sel { background: color-mix(in srgb, var(--world, var(--accent)) 12%, var(--surface)); box-shadow: inset 3px 0 0 var(--world, var(--accent)); }
+.item.sel .n { color: var(--text-2); }                              /* the tinted row needs the stronger grey (4.5:1) */
 .item .n { font: 700 13px var(--font-mono); color: var(--text-3); width: 22px; flex: none; }
 .item .main { flex: 1; min-width: 0; }
 .item .name { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
@@ -272,16 +306,27 @@ label.check input { margin-top: 2px; }
 .bars i { display: block; border-radius: 3px 3px 1px 1px; background: var(--world); min-height: 3px; }
 .bars-label { display: grid; grid-template-columns: repeat(9, 1fr); gap: 4px; font: 600 9px var(--font-mono); color: var(--text-3); text-align: center; margin-top: 4px; }
 
+/* the pedal is working on something: a bar along the top and what it's doing, in the middle of the top bar
+   (shown after 0.25 s, so quick sends don't flash) */
+/* Busy, in the status pill's dot place: a dot with two more circling it half a turn apart ("twin orbit"). The pair sit
+   at the centre and are turned, then pushed out by 155 % of their size; reduced motion: just the dot. */
+.orbit { position: relative; flex: none; width: 4px; height: 4px; margin: 0 4px; border-radius: 50%; background: var(--warn); }
+.orbit i { position: absolute; inset: 0; border-radius: 50%; background: var(--warn); transform: rotate(0deg) translate(155%);
+           animation: orbit 1s ease infinite; }
+.orbit i + i { animation-delay: -0.5s; }
+@keyframes orbit { to { transform: rotate(360deg) translate(155%); } }
+@media (prefers-reduced-motion: reduce) { .orbit { width: 8px; height: 8px; margin: 0; } .orbit i { display: none; } }
+body.working, body.working * { cursor: progress; }
 .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--surface-3); color: var(--text); padding: 9px 16px;
          border-radius: var(--r-pill); font-size: 13.5px; font-weight: 600; box-shadow: 0 10px 30px rgba(0,0,0,0.25); z-index: 20; }
 dialog { border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); color: var(--text); padding: 22px; max-width: 440px; }
-dialog::backdrop { background: rgba(10, 8, 14, 0.55); }
+dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
 .enter { animation: enter 0.24s cubic-bezier(.2,.7,.2,1) both; }
 @keyframes enter { from { transform: translateY(6px); } }
 
 /* Dark: filled buttons carry dark text on the world's colour (the tiles' ink is light in this theme) */
-:root[data-theme="stage"] .btn.primary:not(:disabled) { color: #17130c; }
-:root[data-theme="studio"] .btn.primary:not(:disabled) { color: #fff; }          /* white on the darkened world colours: 4.6:1 or more */
+:root[data-theme="stage"] .btn.primary:not(:disabled) { color: var(--canvas); }
+:root[data-theme="studio"] .btn.primary:not(:disabled) { color: var(--surface); }  /* base on the darkened world colours: 4.5:1 or more */
 :root[data-theme="stage"] .banner .btn.primary:not(:disabled), :root[data-theme="studio"] .banner .btn.primary:not(:disabled) { background: var(--tile-ink); color: var(--tile); }   /* a banner's main button: its own colours, in both themes (the white text above made it white on white) */
 
 /* Valeton presets (views/stock.js) */
@@ -289,7 +334,7 @@ dialog::backdrop { background: rgba(10, 8, 14, 0.55); }
 @media (max-width: 900px) { .stockgrid { grid-template-columns: 1fr; } }
 .chain { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 6px; margin-bottom: 14px; }
 @media (max-width: 1100px) { .chain { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
-.blk { --c: #8a8a93; --ink: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; min-width: 0;
+.blk { --c: var(--control); --ink: var(--surface); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; min-width: 0;
   height: 64px; border-radius: var(--r-md); border: 1.5px solid color-mix(in srgb, var(--c) 55%, transparent);
   background: color-mix(in srgb, var(--c) 10%, var(--surface-2)); color: color-mix(in srgb, var(--c) 55%, var(--text)); cursor: pointer; position: relative; overflow: hidden; }
 .blk .icon { opacity: 0.75; }
@@ -297,25 +342,37 @@ dialog::backdrop { background: rgba(10, 8, 14, 0.55); }
 .blk:not(.on) { border-style: dashed; }                         /* off: dashed outline, not colour alone */
 .blk.on { background: var(--c); color: var(--ink); border-color: transparent; box-shadow: 0 1px 0 rgba(0, 0, 0, 0.25); }
 .blk.on .icon { opacity: 1; }
+:root[data-theme="studio"] .blk:not(.on) { background: var(--surface); }   /* off: no fill */
+:root[data-theme="studio"] .blk.on { background: var(--soft); border-color: color-mix(in srgb, var(--c) 70%, transparent); }   /* light: a soft tint of the colour, dark text in its hue */
 .blk.sel { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--world); }
-.blk:focus-visible { outline: 2px solid var(--world); outline-offset: 2px; }
+.blk:focus-visible { outline: 2px solid var(--world); outline-offset: -2px; }
 .blk.crossed { filter: grayscale(0.85); opacity: 0.55; }
 .blk.crossed::after { content: ""; position: absolute; top: 50%; left: 50%; width: min(46px, calc(100% - 10px)); height: auto; aspect-ratio: 1; transform: translate(-50%, -50%);
-  box-sizing: border-box; border: 2.5px solid #e5484d; border-radius: 50%;
-  background: linear-gradient(45deg, transparent calc(50% - 1.5px), #e5484d calc(50% - 1.5px), #e5484d calc(50% + 1.5px), transparent calc(50% + 1.5px)); opacity: 0.85; }
-/* Valeton's block colours (Valeton Suite's chain), nudged to sit with Launchpad's palette */
-/* Valeton's block colours (Valeton Suite's chain), nudged to sit with Launchpad's palette. On a chain block and on the
-   settings panel of the selected block (.tone), so its sliders fill in the block's colour. */
-:is(.blk, .tone).b0 { --c: #c9c9d1; --ink: #26252b; }   /* NR: light grey */
-:is(.blk, .tone).b1 { --c: #a64fd9; }                   /* PRE: purple */
-:is(.blk, .tone).b2 { --c: #d7465a; }                   /* DST: red */
-:is(.blk, .tone).b9 { --c: #6b47d6; }                   /* N→S: violet */
-:is(.blk, .tone).b3 { --c: #cfa24f; --ink: #2d2210; }   /* AMP: tan */
-:is(.blk, .tone).b4 { --c: #b47a3e; --ink: #1f1306; }   /* CAB: brown */
-:is(.blk, .tone).b5 { --c: #e2c897; --ink: #3a2c14; }   /* EQ: beige */
-:is(.blk, .tone).b6 { --c: #5cc3e0; --ink: #0f2a33; }   /* MOD: cyan */
-:is(.blk, .tone).b7 { --c: #d64d8e; --ink: #1c0612; }   /* DLY: pink */
-:is(.blk, .tone).b8 { --c: #3a6fdc; }                   /* RVB: blue */
+  box-sizing: border-box; border: 2.5px solid var(--bad); border-radius: 50%;
+  background: linear-gradient(45deg, transparent calc(50% - 1.5px), var(--bad) calc(50% - 1.5px), var(--bad) calc(50% + 1.5px), transparent calc(50% + 1.5px)); opacity: 0.85; }
+/* Valeton's block colours (Valeton Suite's chain) as their Catppuccin namesakes. On a chain block and on the settings
+   panel of the selected block (.tone), so its sliders fill in the block's colour. Dark: the Mocha colour with crust text. Light: --c (Latte) for sliders and the off outline; a switched-on block is a
+   soft tint of it (--soft, 42 %) with the colour darkened to 7:1 as its text. */
+:is(.blk, .tone).b0 { --c: #7f849c; --ink: #11111b; }   /* NR: grey */
+:is(.blk, .tone).b1 { --c: #cba6f7; --ink: #11111b; }   /* PRE: purple */
+:is(.blk, .tone).b2 { --c: #f38ba8; --ink: #11111b; }   /* DST: red */
+:is(.blk, .tone).b9 { --c: #b4befe; --ink: #11111b; }   /* N→S: violet */
+:is(.blk, .tone).b3 { --c: #f9e2af; --ink: #11111b; }   /* AMP: tan */
+:is(.blk, .tone).b4 { --c: #fab387; --ink: #11111b; }   /* CAB: brown */
+:is(.blk, .tone).b5 { --c: #f5e0dc; --ink: #11111b; }   /* EQ: beige */
+:is(.blk, .tone).b6 { --c: #89dceb; --ink: #11111b; }   /* MOD: cyan */
+:is(.blk, .tone).b7 { --c: #f5c2e7; --ink: #11111b; }   /* DLY: pink */
+:is(.blk, .tone).b8 { --c: #89b4fa; --ink: #11111b; }   /* RVB: blue */
+:root[data-theme="studio"] :is(.blk, .tone).b0 { --c: #8c8fa1; --soft: #c5c8d2; --ink: #35363d; }   /* 7.2:1 */
+:root[data-theme="studio"] :is(.blk, .tone).b1 { --c: #8839ef; --soft: #c4a4f2; --ink: #34165b; }   /* 7.0:1 */
+:root[data-theme="studio"] :is(.blk, .tone).b2 { --c: #d20f39; --soft: #e392a6; --ink: #430512; }   /* 7.0:1 */
+:root[data-theme="studio"] :is(.blk, .tone).b9 { --c: #7287fd; --soft: #bac4f8; --ink: #2b3360; }   /* 7.1:1 */
+:root[data-theme="studio"] :is(.blk, .tone).b3 { --c: #df8e1d; --soft: #e8c79a; --ink: #50330a; }   /* 7.2:1 */
+:root[data-theme="studio"] :is(.blk, .tone).b4 { --c: #fe640b; --soft: #f5b693; --ink: #5b2404; }   /* 7.1:1 */
+:root[data-theme="studio"] :is(.blk, .tone).b5 { --c: #dc8a78; --soft: #e7c6c1; --ink: #51332c; }   /* 7.1:1 */
+:root[data-theme="studio"] :is(.blk, .tone).b6 { --c: #04a5e5; --soft: #8cd1ee; --ink: #013b52; }   /* 7.1:1 */
+:root[data-theme="studio"] :is(.blk, .tone).b7 { --c: #ea76cb; --soft: #edbde3; --ink: #542a49; }   /* 7.2:1 */
+:root[data-theme="studio"] :is(.blk, .tone).b8 { --c: #1e66f5; --soft: #97b7f5; --ink: #0b275d; }   /* 7.1:1 */
 .blockpanel { border-top: 1px solid var(--line); padding-top: 14px; }
 
 /* A setting (views/stock.js fader): name and value on one line, the slider under it. The value is a button: click or
@@ -359,10 +416,12 @@ select { height: 36px; border-radius: var(--r-md); border: 1px solid var(--contr
 /* checkboxes: drawn here, the same box checked or not (the system's changed size and moved it); the tick in the
    surface colour, so it shows on the world colour in both themes */
 input[type="checkbox"]:not(.switch) { -webkit-appearance: none; appearance: none; width: 18px; height: 18px; margin: 0; flex: none; position: relative;
-  border: 1.5px solid var(--control); border-radius: 5px; background: var(--surface-2); cursor: pointer; vertical-align: middle; }
+  border: 1.5px solid var(--control); border-radius: 6px; background: var(--surface-2); cursor: pointer; vertical-align: middle; }
+input[type="checkbox"]:focus-visible { outline-offset: 2px; }   /* small: the ring outside, round the box */
 input[type="checkbox"]:not(.switch):checked { background: var(--world, var(--accent)); border-color: var(--world, var(--accent)); }
-input[type="checkbox"]:not(.switch):checked::after { content: ""; position: absolute; left: 4.5px; top: 1px; width: 5px; height: 10px;
-  border: solid var(--surface); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+/* the tick: a drawn path, centred by the mask (rotated borders sat off-centre and too big) */
+input[type="checkbox"]:not(.switch):checked::after { content: ""; position: absolute; inset: 0; background: var(--surface);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.6 6.3l2.3 2.3 4.5-5' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 11px 11px no-repeat; }
 input[type="checkbox"]:not(.switch):disabled { opacity: 0.5; cursor: not-allowed; }
 .item .sub.clamp2 { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.35; }
 
@@ -376,7 +435,7 @@ input[type="checkbox"]:not(.switch):disabled { opacity: 0.5; cursor: not-allowed
 .dcslot.on { background: var(--tile); color: var(--tile-ink); border-color: var(--world); }
 .dcslot:disabled { cursor: default; }
 .dcslot.named { font: 650 12.5px var(--font-ui); max-width: 132px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dcslot:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--focus); }
+.dcslot:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--focus); }
 /* sections: a panel each, tinted in its colour; every panel's knobs on the same 3-column grid, so knobs line up
    across the editor. Wide: Main and Color stacked beside Wet and Grain, then Mod, Loop, Reverb; narrower: 2 columns,
    then 1 (a container query on the editor's own width). */
@@ -410,6 +469,16 @@ input[type="checkbox"]:not(.switch):disabled { opacity: 0.5; cursor: not-allowed
 .dck-value { font: 650 12.5px var(--font-ui); font-variant-numeric: tabular-nums; color: var(--text); white-space: nowrap;
   max-width: 100%; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
 .dck-name { font: 500 12px var(--font-ui); color: var(--text-2); white-space: nowrap; }
+/* typing a value: double-click it (or Enter on the knob) */
+.dck-value.typeable { cursor: text; border-radius: 4px; padding: 0 3px; }
+.dck-value.typeable:hover { background: color-mix(in srgb, var(--text) 10%, transparent); }
+input.dck-type { width: 100%; max-width: 88px; box-sizing: border-box; font: 650 12.5px var(--font-ui); font-variant-numeric: tabular-nums; text-align: center;
+            color: var(--text); background: var(--surface); border: 1.5px solid var(--focus); border-radius: 6px; padding: 0 4px;
+            height: 22px; min-height: 0; line-height: 19px; margin: 0; }
+.dck-hint { font: 500 11.5px/1.3 var(--font-ui); color: var(--text-2); max-width: 104px; text-align: center; }
+.dck-hint.bad { color: var(--bad); font-weight: 650; }
+input.dck-type:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 35%, transparent); }
+input.dck-type.bad { border-color: var(--bad); }
 .dck-toggle .seg { flex-direction: column; flex-wrap: nowrap; gap: 2px; margin: 0 0 6px; width: 74px;
   border: 1px solid var(--control); border-radius: calc(var(--r-sm) + 2px); padding: 2px; background: var(--surface); }
 .dck-toggle .seg button { height: 25px; padding: 0 6px; font: 650 12px var(--font-ui); border: 0; background: transparent; border-radius: var(--r-sm); }
@@ -418,10 +487,10 @@ input[type="checkbox"]:not(.switch):disabled { opacity: 0.5; cursor: not-allowed
 .seg button { height: 28px; padding: 0 9px; border-radius: var(--r-sm); font: 700 11.5px var(--font-mono); cursor: pointer;
   color: var(--text-2); background: var(--surface-2); border: 1px solid var(--control); }
 .seg button:hover { border-color: var(--fc); }
-.seg button[aria-checked="true"] { background: var(--fc); color: #160c26; border-color: transparent; }
-.seg button:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--focus); }
+.seg button[aria-checked="true"] { background: var(--fc); color: var(--canvas); border-color: transparent; }
+.seg button:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--focus); }
 /* light theme: the pale section colours darkened enough to read as a control's state on white (3:1), with white text on them */
-:root[data-theme="studio"] .seg button[aria-checked="true"] { color: #fff; }
+:root[data-theme="studio"] .seg button[aria-checked="true"] { color: #ffffff; }   /* white: base is 4.1:1 on the darkened lilac */
 
 /* Scroll bars: slim, rounded, no arrow buttons, in the theme's colours (Windows draws chunky ones otherwise) */
 ::-webkit-scrollbar { width: 10px; height: 10px; }
@@ -442,13 +511,14 @@ input[type="checkbox"]:not(.switch):disabled { opacity: 0.5; cursor: not-allowed
 
 /* Developer page: the log and the load bars */
 .dev-log { height: 420px; overflow: auto; font-size: 12.5px; line-height: 1.45; white-space: pre-wrap; }
-.dev-log .dsp { color: var(--world, var(--text)); }
+.dev-log .dsp { color: color-mix(in srgb, var(--world, var(--text)) 70%, var(--text)); }   /* (4.5:1 in both themes) */
 .dev-bar { display: grid; gap: 5px; }
 .dev-bar-top { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; color: var(--text-2); }
 .dev-track { height: 8px; border-radius: var(--r-pill); background: var(--surface-3); overflow: hidden; }
-.dev-fill { height: 100%; border-radius: inherit; background: var(--world, var(--good)); }
-.dev-bar.warn .dev-fill { background: var(--warn); }
-.dev-bar.bad .dev-fill { background: var(--bad); }
+.dev-fill { height: 100%; border-radius: inherit; background: var(--meter-ok); }   /* meter colours: fine, close to the limit, over it */
+.dev-bar.warn .dev-fill { background: var(--meter-warn); }
+.dev-bar.bad .dev-fill { background: var(--meter-bad); }
+.dev-bar.info .dev-fill { background: var(--control); }
 .dev-bar.warn .dev-bar-top .mono, .dev-bar.bad .dev-bar-top .mono { color: var(--text); font-weight: 700; }
 .warn-text { color: var(--warn); }
 
@@ -465,6 +535,8 @@ input[type="checkbox"]:not(.switch):disabled { opacity: 0.5; cursor: not-allowed
 .tb-scroll > .item { flex: 1 0 auto; height: auto; min-height: 52px; }   /* a short list (the 12 IRs) spreads to fill the card */
 .tb-scroll > .tb-empty { min-height: 38px; }
 .tb-oldnote { margin-bottom: 10px; align-items: center; flex: none; }
+.tb-scroll > .tb-off .name { color: var(--text-2); }                      /* a preset that is off (1.6) */
+.tb-scroll > .item.tb-dropon { outline: 2px dashed var(--world); outline-offset: -2px; background: color-mix(in srgb, var(--world) 12%, transparent); }   /* a file over this slot */
 .tb-ir .icon, .item .sub .icon { vertical-align: -2px; }
 .tb-ir .icon { color: var(--nam-strong); }
 .tb-left .item .pill { flex: none; }

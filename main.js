@@ -55,9 +55,10 @@ else {
     const save = () => { if (!win.isDestroyed() && !win.isMinimized()) writePrefs({ bounds: win.isMaximized() ? readPrefs().bounds : win.getBounds(), maximized: win.isMaximized() }); };
     win.on("resized", save); win.on("moved", save); win.on("close", save);
     win.on("closed", () => { win = null; });
-    // the page swaps its maximise / restore button
-    const state = () => { if (!win.isDestroyed()) win.webContents.send("window-state", { maximized: win.isMaximized() }); };
+    // the page swaps its maximise / restore button; in full screen (macOS) its top bar drops the window buttons' room
+    const state = () => { if (!win.isDestroyed()) win.webContents.send("window-state", { maximized: win.isMaximized(), fullScreen: win.isFullScreen() }); };
     win.on("maximize", state); win.on("unmaximize", state); win.webContents.on("did-finish-load", state);
+    win.on("enter-full-screen", state); win.on("leave-full-screen", state);
   }
 
   function menu() {

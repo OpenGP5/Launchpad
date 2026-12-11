@@ -24,3 +24,49 @@ test("a preset record: capture, IR and tone", () => {
   v.setUint32(0, 0, true);
   assert.equal(decodeParamRecord(d), null);
 });
+
+// NAM Loader 1.6: the sound is a preset; Launchpad changes the one playing live and any other in its record
+test("1.6: presets read, changed live and in their records, on when given a capture", async () => {
+  const { SimPedal, fastTiming } = await import("../src/lib/sim.js");
+  const { locate } = await import("../src/lib/device.js");
+  const { readNamPresets, setNamPreset, playNamPreset, encodeParamRecord } = await import("../src/lib/nampresets.js");
+  fastTiming();
+  const p = new SimPedal({ firmware: "nam", identity: true, platform: "1.1.0", namVersion: "1.6.0" });
+  const link = await p.open((await locate(p)).name);
+  const L = { slots: 30, irs: 12, irBank: true, play: true, presetsFirst: true };
+  let pr = await readNamPresets(link, L);
+  assert.equal(pr.count, 8); assert.equal(pr.current, 0);
+  assert.deepEqual(pr.contents[3], { slot: -1, ir: -1, on: false, v: [0, 12, 12, 12, 24, 24] });   // blank, off, no record yet
+  await setNamPreset(link, pr, 3, { ir: 2, v: [30] });                 // not playing: into its record, and on
+  pr = await readNamPresets(link, L);
+  assert.equal(pr.used[3], true);
+  assert.deepEqual(pr.contents[3], { slot: -1, ir: 2, on: true, v: [30, 12, 12, 12, 24, 24] });
+  await setNamPreset(link, pr, 0, { slot: 4, name: "Lead" });         // playing: live (saved by the pedal)
+  pr = await readNamPresets(link, L);
+  assert.equal(pr.contents[0].slot, 4); assert.equal(pr.contents[0].on, true); assert.equal(pr.names[0], "Lead");
+  await setNamPreset(link, pr, 3, { on: false });
+  assert.equal((await readNamPresets(link, L)).contents[3].on, false);
+  assert.equal(await playNamPreset(link, pr, 6), true);                // a blank one: its record first, then played
+  pr = await readNamPresets(link, L);
+  assert.equal(pr.current, 6); assert.equal(pr.contents[6].on, false);
+  // a record saved by 1.5 has no On: it counts as on
+  const old = new Map([[paramKey("Capture"), 2], [paramKey("IR"), 0]]);
+  assert.equal(decodeParamRecord(encodeParamRecord("Old", old)).get(paramKey("On")), undefined);
+});
+
+test("1.6: the bypass sound's own settings are read and set live; their keys don't collide", async () => {
+  const { SimPedal, fastTiming } = await import("../src/lib/sim.js");
+  const { locate, paramsRead } = await import("../src/lib/device.js");
+  const { readNamPresets, setBypassTone, BYPASS_TONE_DEFAULTS } = await import("../src/lib/nampresets.js");
+  fastTiming();
+  const p = new SimPedal({ firmware: "nam", identity: true, platform: "1.2.0", namVersion: "1.6.0" });
+  const link = await p.open((await locate(p)).name);
+  const L = { slots: 30, irs: 12, irBank: true, play: true, presetsFirst: true };
+  assert.deepEqual((await readNamPresets(link, L)).bypassTone, BYPASS_TONE_DEFAULTS);
+  await setBypassTone(link, 4, 36);                     // output +6 dB
+  assert.deepEqual(await paramsRead(link, 12, 6), [0, 12, 12, 12, 36, 24]);
+  // the store keeps parameters by a 16-bit hash of their names (params.h): all of NAM Loader's must differ
+  const names = ["Cab IR", "IR length", "Gate", "Bass", "Mid", "Treble", "IR", "Capture", "Output", "Input", "Bypass sound", "On",
+    "Bypass gate", "Bypass bass", "Bypass mid", "Bypass treble", "Bypass output", "Bypass input"];
+  assert.equal(new Set(names.map(paramKey)).size, names.length);
+});

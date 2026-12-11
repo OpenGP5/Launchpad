@@ -2,6 +2,7 @@
 // Four knobs that change the sound as you turn them; what's changed on the pedal's own TONE page (hold PARA) shows up
 // here within a moment. Rendered once, then updated in place (a re-render would drop the knob being turned).
 import { paramSet, paramsRead } from "../lib/device.js";
+import { typeIn } from "../lib/typein.js";
 
 // A tone's settings in the pedal's record order (gate, bass, mid, treble; NAM Loader 1.4 adds output and input
 // levels): id is the live parameter. Shown in signal order (TONE_ORDER); without levels, the first four only.
@@ -143,6 +144,8 @@ function wire(root, box) {
     e.preventDefault(); set(root, i, to);
   });
   knob.addEventListener("dblclick", () => set(root, i, k.def));
+  typeIn(box, { label: k.name, texts: () => Array.from({ length: k.max + 1 }, (_, x) => k.text(x)),
+    current: () => T.vals?.[i] ?? 0, set: (x) => set(root, i, x), enabled: () => !!T.vals });
 }
 
 export function mountTone(root, ctx) {

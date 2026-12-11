@@ -11,9 +11,9 @@
  {
   "file": "GP-5_nam-loader.bin",
   "title": "NAM Loader",
-  "description": "Plays NAM A2 captures at 48 kHz with an input and output level, a noise gate and EQ each, and any of 12 cab IRs; 8 presets, a tuner, USB audio. 30 slots, filled from the Tones page.",
-  "version": "v1.5.0 (OpenGP5 1.1.0)",
-  "sha256": "3414f06de270a0c21eea08e353bf1823c8836bddb7c3c5c9f5d133d0f4e33af6",
+  "description": "Plays NAM A2 captures at 48 kHz. 8 presets, each with a capture or none, any of 12 cab IRs or none, a noise gate, EQ and levels; a tuner, USB audio. 30 capture slots, filled from the Tones page.",
+  "version": "v1.6.0 (OpenGP5 1.2.0)",
+  "sha256": "c32a10ddb4fffac7317f0aeeeaa4c1a972c0b0e9cff0e6ed6a826f3c54c7bbf8",
   "world": "w-nam",
   "id": "nam"
  }

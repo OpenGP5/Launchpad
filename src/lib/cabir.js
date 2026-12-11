@@ -21,9 +21,9 @@ const NAME_BYTES = 32;
 const LOUDNESS_DB = 2.8;
 const PEAK_MAX_DB = 14.0;              // the loudest frequency's limit (was 2 dB, before Normalize capped captures' peaks)
 
-/** A .wav (any rate, any channels) -> mono samples at 48 kHz (the browser decodes and resamples). */
-export async function decodeIr(bytes) {
-  const ac = new OfflineAudioContext(1, 1, CAB_RATE);
+/** A .wav (any rate, any channels) -> mono samples at `rate` (48 kHz unless asked; the browser decodes and resamples). */
+export async function decodeIr(bytes, rate = CAB_RATE) {
+  const ac = new OfflineAudioContext(1, 1, rate);
   let buf;
   try { buf = await ac.decodeAudioData(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)); }
   catch { throw new Error("This file isn't a sound file Launchpad can read. Use a .wav impulse response."); }

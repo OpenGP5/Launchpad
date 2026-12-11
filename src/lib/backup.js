@@ -7,7 +7,8 @@
 //
 // Parts (open firmware): "records" (any OpenGP5 1.0 firmware: every store record it owns: its parameters, presets,
 // settings), "store" (the platform's settings store, raw, 8 KB), "data-area" (raw, 56 KB),
-// "nam-bank" (each slot's capture file), "dreamcatcher-presets" (decoded, readable). Raw parts restore
+// "nam-bank" (each slot's capture file), "dreamcatcher-presets" (decoded, readable), "valeton-snaptones" (Valeton's
+// SnapTones and user IRs, read from any OpenGP5 1.2 firmware; they go back onto Valeton's firmware only). Raw parts restore
 // everything as it was; the decoded ones restore just that firmware's things. Unknown parts are kept as they
 // are and skipped on restore, so newer backups still open in older versions.
 import { readStore } from "./device.js";
@@ -15,7 +16,8 @@ import { latest, IDS, decodeDreamcatcher, dcValues, dcName, fourcc } from "./gp5
 import { flashRead, readBank, SLOTS, SLOT_BYTES, blobInfo } from "./gp5nam.js";
 import { listFiles, readFile, TOTAL_SECTORS, SECTOR } from "./gp5files.js";
 import { idName } from "./gp5store.js";
-import { readPresetRaw, decodePreset, firmwareConstant, V106, PRESETS, MSG } from "./stockpresets.js";
+import { readPresetRaw, decodePreset, firmwareConstant, V106, PRESETS, MSG, readSettings, settingsOk } from "./stockpresets.js";
+import { readValetonItems, readStockItems, slotOf, dataLooksRight, itemLabel, KINDS, ENTRY } from "./valetonstore.js";
 
 export const FORMAT = "opengp5-backup", VERSION = 2;   // 2: only the backed-up firmware's own data
 const DATA = 0x162000, DATA_SIZE = 0xE000;
@@ -54,6 +56,14 @@ export async function makeBackup(link, pedal, appVersion, progress = () => {}) {
     if (presets) parts.push({ kind: "dreamcatcher-presets", last: presets.last + 1,
       slots: presets.slots.map((v, i) => ({ slot: i + 1, values: v, ...(presets.names?.[i] ? { name: presets.names[i] } : {}) })) });
   } else if (rec) parts.push({ kind: "settings", owner, length: rec.data.length, sha256: await sha256(rec.data), data: b64(rec.data) });
+  if (pedal.firmware?.meta) {                                  // a 1.0 firmware (NAM Loader 1.6): its parameters and presets
+    const records = [];
+    for (const [id, r] of latest(store)) {
+      if (id === CLAIM || id === fourcc(owner)) continue;
+      records.push({ id, length: r.data.length, sha256: await sha256(r.data), data: b64(r.data) });
+    }
+    if (records.length) parts.push({ kind: "records", records });
+  }
   if (kind === "nam") {                                        // tones still in the old fixed slots (before 0.4)
     progress(0.3, "Reading tones");
     const dir = await listFiles(link), slots = [];
@@ -75,26 +85,49 @@ export async function makeBackup(link, pedal, appVersion, progress = () => {}) {
     files.push({ owner, name: f.name, length: f.len, sha256: await sha256(bytes), data: b64(bytes) });
   }
   if (files.length) parts.push({ kind: "files", files });
+  await addValeton(link, parts, progress);
   progress(1, "Done");
   return { format: FORMAT, version: VERSION, created: new Date().toISOString(), app: `OpenGP5 Launchpad ${appVersion}`,
            pedal: { mode: pedal.mode, firmware: kind, title: pedal.firmware?.title ?? null, platform: pedal.firmware?.platform ?? null }, parts };
 }
 
-// Valeton's firmware: its 100 presets, each the exact 12 4F reply (which is also the message that writes it back).
-// Valeton's global settings and SnapTones/IRs aren't included (no safe way to read them yet).
+// Valeton's SnapTones and user IRs, still in the DSP's flash from when Valeton's firmware ran (OpenGP5 1.2 reads them;
+// an older platform doesn't answer, and the backup goes without them).
+async function addValeton(link, parts, progress) {
+  progress(0.8, "Reading Valeton's SnapTones and IRs");
+  const items = await readValetonItems(link, (f) => progress(0.8 + 0.2 * f, "Reading Valeton's SnapTones and IRs")).catch(() => null);
+  if (!items?.length) return;
+  parts.push({ kind: "valeton-snaptones", firmware: "1.0.6", items: await packItems(items) });
+}
+async function packItems(items) {
+  const out = [];
+  for (const it of items) out.push({ type: it.type, slot: it.slot + 1, name: it.name, entry: b64(it.entry), length: it.data.length,
+    sha256: await sha256(it.data), data: b64(it.data) });
+  return out;
+}
+
+// Valeton's firmware: its 100 presets, each the exact 12 4F reply (which is also the message that writes it back), its
+// global settings ("valeton-settings": the ones stockpresets.js SETTINGS can put back, and the language), and its
+// SnapTones and user IRs when the "snaptone-read" mod is installed (without it the pedal can't send them).
 async function makeStockBackup(link, appVersion, progress) {
   const version = await firmwareConstant(link);
   if (version !== V106) throw new Error("Launchpad backs up Valeton presets from firmware V1.0.6 only (this pedal runs another version).");
   const presets = [];
   for (let n = 0; n < PRESETS; n++) {
-    progress(n / PRESETS, `Reading preset ${n + 1} of ${PRESETS}`);
+    progress(0.9 * n / PRESETS, `Reading preset ${n + 1} of ${PRESETS}`);
     const raw = await readPresetRaw(link, n), p = decodePreset(raw);
     presets.push({ n: n + 1, name: p.name, sha256: await sha256(raw), data: b64(raw) });
   }
+  const parts = [{ kind: "valeton-presets", firmware: "1.0.6", presets }];
+  progress(0.9, "Reading settings");
+  parts.push({ kind: "valeton-settings", firmware: "1.0.6", ...(await readSettings(link)) });
+  progress(0.9, "Reading SnapTones and IRs");
+  const items = await readStockItems(link, (f) => progress(0.9 + 0.1 * f, "Reading SnapTones and IRs"));
+  if (items?.length) parts.push({ kind: "valeton-snaptones", firmware: "1.0.6", items: await packItems(items) });
   progress(1, "Done");
   return { format: FORMAT, version: VERSION, created: new Date().toISOString(), app: `OpenGP5 Launchpad ${appVersion}`,
            pedal: { mode: "stock firmware", firmware: "stock", title: "Valeton firmware", platform: null, valeton: "1.0.6" },
-           parts: [{ kind: "valeton-presets", firmware: "1.0.6", presets }] };
+           parts, snaptones: items === null ? "needs the mod" : items.length };
 }
 
 // What of a backup may go back onto a pedal running firmware `kind`: { ok, why, items: [{ id, label, part, ... }] }.
@@ -117,6 +150,7 @@ async function makeGenericBackup(link, pedal, kind, appVersion, progress) {
     files.push({ owner: idName(f.owner), name: f.name, length: f.len, sha256: await sha256(bytes), data: b64(bytes) });
   }
   if (files.length) parts.push({ kind: "files", files });
+  await addValeton(link, parts, progress);
   progress(1, "Done");
   return { format: FORMAT, version: VERSION, created: new Date().toISOString(), app: `OpenGP5 Launchpad ${appVersion}`,
            pedal: { mode: pedal.mode, firmware: kind, title: pedal.firmware?.title ?? null, version: pedal.firmware?.version ?? null,
@@ -128,13 +162,18 @@ export function restorable(backup, kind) {
   const from = backup?.pedal?.firmware ?? null, owner = KIND_OWNER[kind] || null;
   if (!kind) return { ok: false, why: "Connect a pedal running OpenGP5 firmware to restore.", items: [] };
   if (!from) return { ok: false, why: "This backup doesn't say which firmware it came from, so Launchpad won't restore it.", items: [] };
-  if (from !== kind) return { ok: false, why: `Made from ${kindTitle(from)}; the pedal runs ${kindTitle(kind)}. Install ${kindTitle(from)} to restore it.`, items: [] };
-  if (kind === "stock") {
+  const snap = (backup.parts || []).filter((p) => p.kind === "valeton-snaptones");
+  if (kind === "stock" && (from === "stock" || snap.length)) {     // SnapTones and IRs: from any firmware's backup
     const items = [];
-    for (const p of backup.parts || []) if (p.kind === "valeton-presets") for (const q of p.presets || [])
+    for (const p of backup.parts || []) if (p.kind === "valeton-presets" && from === "stock") for (const q of p.presets || [])
       items.push({ id: `valeton:${q.n}`, kind: "valeton", label: `Preset ${String(q.n - 1).padStart(2, "0")}: ${q.name || "(no name)"}`, bad: !!q.bad, owner: "stock", preset: q });
+    for (const p of backup.parts || []) if (p.kind === "valeton-settings" && from === "stock")
+      items.push({ id: "valeton-settings", kind: "valeton-settings", label: "Settings: input, rec and monitor levels, no cab, footswitch mode, screen brightness", bad: !!p.bad, owner: "stock", part: p });
+    for (const p of snap) for (const t of p.items || [])
+      items.push({ id: `snap:${t.type}:${t.slot}`, kind: "valeton-snaptone", label: t.label || `${t.type}`, bad: !!t.bad, owner: "stock", item: t });
     return { ok: true, why: items.length ? "" : "This backup holds no Valeton presets.", items };
   }
+  if (from !== kind) return { ok: false, why: `Made from ${kindTitle(from)}; the pedal runs ${kindTitle(kind)}. Install ${kindTitle(from)} to restore it.`, items: [] };
   if (!owner && kind.startsWith("fw:")) {                      // any 1.0 firmware: all its records and files
     const items = [];
     for (const p of backup.parts || []) {
@@ -153,6 +192,8 @@ export function restorable(backup, kind) {
       items.push({ id: `nam:${s.slot}`, kind: "nam-slot", label: `Tone ${String(s.slot).padStart(2, "0")}: ${s.name || "(no name)"}`, bad: !!s.bad, owner, slot: s });
     } else if (p.kind === "dreamcatcher-presets" && kind === "dreamcatcher") {
       items.push({ id: "dream", kind: "dream", label: p.bad ? "Presets" : `Presets (${(p.slots || []).filter((s) => s.values).length} saved)`, bad: !!p.bad, owner, part: p });
+    } else if (p.kind === "records") {
+      items.push({ id: "records", kind: "records", label: `Settings and presets (${(p.records || []).length} records)`, bad: !!p.bad, owner, part: p });
     } else if (p.kind === "settings" && p.owner === owner) {
       items.push({ id: `settings:${owner}`, kind: "settings", label: "Settings", bad: !!p.bad, owner, part: p });
     }
@@ -223,6 +264,20 @@ export async function parseBackup(bytes) {
           typeof q.sha256 === "string" && (await sha256(q.bytes)) === q.sha256;
         if (ok) try { q.preset = decodePreset(q.bytes); } catch { ok = false; }
         if (!ok) { q.bad = true; problems.push(`Valeton preset ${Number.isInteger(q.n) ? String(q.n - 1).padStart(2, "0") : "?"}: damaged`); }
+      }
+    } else if (p.kind === "valeton-settings") {
+      if (!settingsOk(p.values) || !(p.language === null || Number.isInteger(p.language))) bad(p, "Valeton settings: damaged");
+    } else if (p.kind === "valeton-snaptones") {
+      if (!Array.isArray(p.items)) { p.items = []; bad(p, "SnapTones and IRs: damaged"); continue; }
+      p.items = p.items.filter((t) => t && typeof t === "object");
+      for (const t of p.items) {
+        const k = KINDS[t.type], data = decode(t.data), entry = decode(t.entry);
+        let ok = !!k && Number.isInteger(t.slot) && t.slot >= 1 && t.slot <= k.slots && entry?.length === ENTRY && entry[0] === 0x5A &&
+          slotOf(entry[1])?.type === t.type && slotOf(entry[1])?.slot === t.slot - 1 && data?.length === t.length &&
+          dataLooksRight(t.type, data) && typeof t.sha256 === "string" && (await sha256(data)) === t.sha256;
+        if (ok) Object.assign(t, { modelId: slotOf(entry[1]).modelId, bytes: data, entryBytes: entry,
+          label: itemLabel({ type: t.type, slot: t.slot - 1, name: typeof t.name === "string" ? t.name : "" }) });
+        else { t.bad = true; t.label = `${k?.title || "SnapTone"} ${Number.isInteger(t.slot) ? t.slot : "?"}: damaged`; problems.push(t.label); }
       }
     } else if (p.kind === "dreamcatcher-presets") {
       const ok = Array.isArray(p.slots) && p.slots.length === 8 && Number.isInteger(p.last) && p.last >= 1 && p.last <= 8 &&

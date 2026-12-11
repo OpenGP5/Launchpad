@@ -98,3 +98,15 @@ test("restore only onto the firmware a backup came from, only its own parts", ()
     assert.equal(r.ok, false, `${b.pedal.firmware} onto ${k}`); assert.deepEqual(r.items, []);
   }
 });
+
+test("a save planned on an old copy of the store doesn't land on a record the pedal saved meanwhile", async () => {
+  const p = new SimPedal({ firmware: "dreamcatcher" });
+  const link = await p.open((await locate(p)).name);
+  const a = new Uint8Array([1, 2, 3, 4]), b = new Uint8Array([5, 6, 7, 8]);
+  const stale = await readStore(link);
+  await storeSave(link, 0x11110001, a);              // the pedal's own save, after Launchpad read the store
+  await storeSave(link, 0x11110002, b, stale);       // planned on the old copy: must notice and plan again
+  const recs = latest(await readStore(link));
+  assert.deepEqual([...recs.get(0x11110001).data], [...a]);
+  assert.deepEqual([...recs.get(0x11110002).data], [...b]);
+});

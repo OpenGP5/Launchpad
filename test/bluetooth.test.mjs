@@ -74,3 +74,27 @@ test("over Bluetooth, identify asks again instead of scanning the code", async (
   assert.equal(flashReads, 0);
   assert.ok(asked >= 3);
 });
+
+test("over USB too, a lost first identity reply is asked again: NAM Loader 1.6 isn't taken for \"OpenGP5 firmware\"", async () => {
+  const { identify } = await import("../src/lib/device.js");
+  const { buildSysex, CLASS_CMD } = await import("../src/lib/gp5flash.js");
+  let asked = 0, flashReads = 0;
+  const reply = (pl) => buildSysex(CLASS_CMD, 0, pl);
+  const queue = [];
+  const link = {
+    flush() { queue.length = 0; },
+    async send(bytes) {
+      const b = Array.from(bytes), body = [];
+      for (let i = 1; i + 1 < b.length - 1; i += 2) body.push((b[i] << 4) | b[i + 1]);
+      const pl = body.slice(4);
+      if (pl[0] === 0x7E && pl[1] === 0x0D && ++asked >= 2) queue.push(reply([0x7E, 0x0D, 1, 1, 2, 0, ...new TextEncoder().encode("nam"), 0]));
+      if (pl[0] === 0x7E && pl[1] === 0x05) flashReads++;
+    },
+    async recv() { return queue.length ? queue.shift() : null; },
+  };
+  const fw = await identify(link);
+  assert.equal(fw.kind, "nam");
+  assert.equal(fw.title, "NAM Loader");
+  assert.equal(flashReads, 0);
+  assert.equal(asked, 2);
+});

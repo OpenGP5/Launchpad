@@ -66,9 +66,15 @@ const ctx = {
   render: () => render(),
   // shown for a moment; read out through #toastlive, a live region that's always in the page (a freshly added
   // role=status node is often missed by screen readers)
+  // Long enough to read (longer texts stay longer), and kept while the pointer rests on it.
   toast(text, ms = 3200) {
+    document.querySelectorAll(".toast").forEach((o) => o.remove());     // one at a time
     const t = document.createElement("div"); t.className = "toast enter"; t.textContent = text; t.setAttribute("aria-hidden", "true");
-    document.body.append(t); setTimeout(() => t.remove(), ms);
+    document.body.append(t);
+    const life = Math.max(ms, 4000 + 60 * text.length);
+    let timer = setTimeout(() => t.remove(), life);
+    t.addEventListener("pointerenter", () => clearTimeout(timer));
+    t.addEventListener("pointerleave", () => { timer = setTimeout(() => t.remove(), 2000); });
     const live = $("toastlive"); live.textContent = ""; setTimeout(() => { live.textContent = text; }, 50);
   },
   // read out only (screen readers), nothing shown: results, errors, what the pedal is now playing
@@ -77,7 +83,8 @@ const ctx = {
   confirm(title, text, ok = "Continue", danger = false, { check = "" } = {}) {
     return new Promise((resolve) => {
       const d = document.createElement("dialog");
-      d.innerHTML = `<h3>${esc(title)}</h3><p class="muted" style="margin:10px 0 ${check ? 14 : 20}px;white-space:pre-wrap;max-height:50vh;overflow:auto">${esc(text)}</p>
+      d.setAttribute("aria-labelledby", "dlg-t"); d.setAttribute("aria-describedby", "dlg-d");   // read the question, not just "Cancel"
+      d.innerHTML = `<h3 id="dlg-t">${esc(title)}</h3><p class="muted" id="dlg-d" style="margin:10px 0 ${check ? 14 : 20}px;white-space:pre-wrap;max-height:50vh;overflow:auto">${esc(text)}</p>
         ${check ? `<label class="check" style="margin-bottom:20px"><input type="checkbox" data-check><span>${esc(check)}</span></label>` : ""}
         <div class="row" style="justify-content:flex-end"><button class="btn ghost" value="no">Cancel</button>
         <button class="btn ${danger ? "danger" : "primary"}" value="yes" ${check ? "disabled" : ""}>${esc(ok)}</button></div>`;
@@ -92,7 +99,8 @@ const ctx = {
   choose(title, text, choices) {
     return new Promise((resolve) => {
       const d = document.createElement("dialog");
-      d.innerHTML = `<h3>${esc(title)}</h3><p class="muted" style="margin:10px 0 20px;white-space:pre-wrap">${esc(text)}</p>
+      d.setAttribute("aria-labelledby", "dlg-t"); d.setAttribute("aria-describedby", "dlg-d");
+      d.innerHTML = `<h3 id="dlg-t">${esc(title)}</h3><p class="muted" id="dlg-d" style="margin:10px 0 20px;white-space:pre-wrap">${esc(text)}</p>
         <div class="row" style="justify-content:flex-end">${choices.map((c) => `<button class="btn ${c.primary ? "primary" : c.danger ? "danger" : "ghost"}" value="${esc(c.value)}">${esc(c.label)}</button>`).join("")}</div>`;
       d.addEventListener("click", (e) => { const v = e.target.closest("button")?.value; if (v) { d.close(); resolve(v); } });
       d.addEventListener("cancel", () => resolve(null));
@@ -199,7 +207,7 @@ const ctx = {
       const t = await readToneFiles(link, layout);
       state.nam = { bank: t.bank, cabs: t.cabs, legacy: t.legacy, files: true, layout, free: t.dir.freeSectors };
       if (layout.irBank) { state.nam.entries = await readToneRecord(link); state.nam.irs = toneIrs(state.nam.entries, t.bank, t.cabs); }   // each slot's settings, and the IR it plays
-      if (layout.irBank) state.nam.presets = await readNamPresets(link).catch(() => null);   // NAM Loader 1.5: presets (null before)
+      if (layout.irBank) state.nam.presets = await readNamPresets(link, layout).catch(() => null);   // NAM Loader 1.5: presets (null before); 1.6: the sound
     }
     else state.nam = { bank: await readBank(link), legacy: [], files: false };
     state.nam.playing = await dspCaptureCrc(link);
@@ -334,12 +342,12 @@ function renderPanel() {
 
 // ------------------------------------------------------------------ drawing
 
+const connSaid = { now: "", idle: "" };          // what the pill last read out, and its last non-busy words
 function renderConn() {
   const c = $("conn"), p = state.pedal;
   let dot = "", text;
   if (state.problem) text = state.problem;
   else if (!p) text = "No GP-5 connected";
-  else if (state.busy) { dot = "busy"; text = state.busy; }
   else if (state.identifying) {                 // a percentage only while it reads the firmware's code (older ones)
     dot = "busy";
     text = state.reading ? `Reading ${state.reading}…`
@@ -352,8 +360,17 @@ function renderConn() {
   else if (p.mode === MODE_STOCK) { dot = "on"; text = "Valeton firmware"; }
   else if (p.mode === MODE_LOADER) { dot = "busy"; text = "GP-5 in update mode"; }
   else text = "GP-5 isn't answering";
-  c.innerHTML = `<span class="dot ${dot}"></span><span>${esc(text)}</span>`;
-  if ($("connlive").textContent !== text && !state.identifying) $("connlive").textContent = text;   // read out once per change
+  // What the pedal is doing (an operation, or a change waiting its turn) takes the pill's place, with a spinner:
+  // one place for the pedal's state, no separate popup.
+  const act = p && !state.problem && !state.identifying && (state.busy || state.waiting);
+  if (act) text = `${act.replace(/…$/, "")}…`;
+  c.innerHTML = `${act ? '<span class="orbit" aria-hidden="true"><i></i><i></i></span>' : `<span class="dot ${dot}"></span>`}<span class="conn-text">${esc(text)}</span>`;
+  c.title = act ? text : "Your pedal";
+  // Read out once per change: what it's doing, and where it is. Back from a job to the same firmware isn't repeated.
+  if (!state.identifying && text !== connSaid.now) {
+    if (act || text !== connSaid.idle) { const l = $("connlive"); l.textContent = ""; setTimeout(() => { l.textContent = text; }, 60); }   // cleared first: the same words again are read again
+    connSaid.now = text; if (!act) connSaid.idle = text;
+  }
   $("connect").hidden = !state.problem;
   $("connect").textContent = state.problem && window.launchpad?.relaunch ? "Restart Launchpad" : "Connect";
 }
@@ -367,12 +384,20 @@ window.addEventListener("unhandledrejection", (e) => { const m = e.reason?.messa
 let wasBusy = false;
 window.addEventListener("beforeunload", (e) => { if (state.busy) { e.preventDefault(); e.returnValue = ""; } });
 
+// What the pedal is doing (state.busy: an operation; state.waiting: a change waiting its turn), for everyone to see.
+function renderActivity() {                                 // the words and the loader are in the status pill (renderConn)
+  document.body.classList.toggle("working", !!state.busy);
+}
+
 // ------------------------------------------------------------------ screen readers
 // Text for screen readers only, through the always-present #toastlive region. A short pause between clearing and
 // setting makes JAWS and NVDA read the same text again if it repeats.
 let sayTimer = null;
+let said = { text: "", at: 0 };
 function say(text) {
   const live = $("toastlive"); if (!live || !text) return;
+  if (text === said.text && Date.now() - said.at < 2000) return;   // the same words twice (a page and the shell both): once
+  said = { text, at: Date.now() };
   clearTimeout(sayTimer); live.textContent = "";
   sayTimer = setTimeout(() => { live.textContent = text; }, 60);
 }
@@ -411,6 +436,7 @@ function restoreFocus(had) {
 
 function render() {
   if (wasBusy !== !!state.busy) { wasBusy = !!state.busy; window.launchpad?.busy?.(wasBusy); }
+  renderActivity();
   const had = $("main").dataset.view === state.view ? focusKey(document.activeElement) : null;   // same page only
   const v = ALL.find((x) => x.id === state.view) || home;
   document.title = v.id === "home" ? "OpenGP5 Launchpad" : `${v.title} · OpenGP5 Launchpad`;
@@ -419,9 +445,9 @@ function render() {
   $("rail").innerHTML = VIEWS.filter((x) => x.id === v.id || !x.available || x.available(state)).map((x) => {
     const l = { icon: x.icon, world: x.world, ...(x.look?.(state) || {}) };
     return `<button class="${l.world || ""}" data-view="${x.id}" ${x.id === v.id ? 'aria-current="page"' : ""}
-      aria-label="${esc(x.title)}">${icon(l.icon, 20)}<span class="tip">${esc(x.title)}</span></button>`;
+      >${icon(l.icon, 20)}<span class="label">${esc(x.rail || x.title)}</span></button>`;
   }).join("") +
-    `<span class="gap"></span><button class="plain" data-view="settings" ${v.id === "settings" ? 'aria-current="page"' : ""} aria-label="Settings">${icon("settings", 20)}<span class="tip">Settings</span></button>`;
+    `<span class="gap"></span><button class="plain" data-view="settings" ${v.id === "settings" ? 'aria-current="page"' : ""} >${icon("settings", 20)}<span class="label">Settings</span></button>`;
   renderConn();
   const main = $("main");
   const html = v.render(ctx);
@@ -431,6 +457,16 @@ function render() {
   v.mount?.(main, ctx);
   restoreFocus(had);
   renderPanel();
+  announceResult(main);
+}
+
+// A result shown on a page (a .note.good / .note.bad: "Update finished", "Saved …", an error) is read out once when
+// it appears, so screen-reader users hear how it went without hunting for it.
+let lastResult = "";
+function announceResult(main) {
+  const t = [...main.querySelectorAll(".note.good, .note.bad")].map((e) => e.textContent.trim()).filter(Boolean).join(" ");
+  if (t && t !== lastResult) setTimeout(() => say(t), 120);
+  lastResult = t;
 }
 
 $("rail").addEventListener("click", (e) => { const b = e.target.closest("[data-view]"); if (b) ctx.go(b.dataset.view); });
@@ -471,6 +507,9 @@ $("update").onclick = async () => {
 // ------------------------------------------------------------------ start
 
 applyTheme(savedTheme());                                  // Light or Dark (Dark unless chosen)
+// macOS full screen hides the window buttons: the status moves into their place (listening from the start, so the
+// state sent when the page has loaded isn't missed)
+window.launchpad?.onWindowState?.((s) => $("app").classList.toggle("fullscreen", !!s.fullScreen));
 window.launchpad?.info().then((i) => {
   $("app").classList.add(i.platform === "darwin" ? "mac" : "wco"); ctx.appVersion = i.version;
   if (i.platform === "darwin") return;
@@ -495,8 +534,16 @@ async function start() {
     fastTiming();
     const kind = m[1] || "nam";
     const mode = kind === "stock" ? F.MODE_STOCK : kind === "loader" ? F.MODE_LOADER : F.MODE_OPEN;
-    state.ports = state.sim = new SimPedal({ mode, firmware: mode === F.MODE_OPEN ? kind : "nam", platform: m[2] || "0.2.1", identity: !!m[2] && m[2] >= "0.4", namVersion: m[3] || null });
+    state.ports = state.sim = new SimPedal({ mode, firmware: mode === F.MODE_OPEN ? kind : "nam", platform: m[2] || "0.2.1", identity: !!m[2] && m[2] >= "0.4", namVersion: m[3] || null,
+      delay: +(location.hash.match(/&ms=(\d+)/)?.[1] || 0) });   // &ms=5: each answer that late, like a real pedal
     ctx.sim = state.sim;
+    if (/&valeton\b/.test(location.hash)) {             // Valeton SnapTones and IRs left in the DSP's flash
+      const V = await import("./lib/valetonstore.js");
+      const ir = new Uint8Array(V.KINDS.ir.length).map((_, i) => (i * 13) & 0xFF);
+      state.sim.valeton = V.buildStore([{ type: "snaptone", slot: 50, name: "Plexi Crunch", data: V.fakeSnapTone(1) },
+        { type: "snaptone", slot: 51, name: "Blues Combo", data: V.fakeSnapTone(2) }, { type: "snaptone", slot: 62, name: "Lead Stack", data: V.fakeSnapTone(3) },
+        { type: "ir", slot: 0, name: "V30 4x12", data: ir }]);
+    }
     window.__launchpad = { state, ctx };                 // for testing the page with the simulated pedal only
   } else {
     let err = null;

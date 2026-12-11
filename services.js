@@ -36,10 +36,13 @@ exports.setup = function setup() {
   // When the system's MIDI service failed to start, Chromium keeps that answer until the app restarts
   ipcMain.on("relaunch", () => { app.relaunch(); app.exit(0); });
 
+  // the folder last used for each kind of file (.nam, .wav, .bin ...) opens again next time, across restarts
   ipcMain.handle("open-file", async (_e, { title, filters }) => {
-    const r = await dialog.showOpenDialog({ title, filters, properties: ["openFile"] });
+    const kind = String(filters?.[0]?.extensions?.[0] || "any"), dirs = exports.readPrefs().lastDirs || {};
+    const r = await dialog.showOpenDialog({ title, filters, properties: ["openFile"], ...(dirs[kind] ? { defaultPath: dirs[kind] } : {}) });
     if (r.canceled || !r.filePaths.length) return null;
     const p = r.filePaths[0];
+    exports.writePrefs({ lastDirs: { ...dirs, [kind]: path.dirname(p) } });
     return { name: path.basename(p), bytes: new Uint8Array(await fs.readFile(p)) };
   });
   ipcMain.handle("save-file", async (_e, { title, defaultName, filters, bytes }) => {

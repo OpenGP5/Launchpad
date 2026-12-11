@@ -12,8 +12,9 @@ const D = { serial: -1, lines: [], partial: "", pos: 0, status: null, usb: null,
 
 const pct = (x) => `${(100 * x).toFixed(x < 0.1 ? 1 : 0)} %`;
 const kb = (n) => (n >= 10240 ? `${Math.round(n / 1024)} KB` : `${(n / 1024).toFixed(1)} KB`);
-function bar(label, f, detail, hint = "") {
-  const cls = f > 1 ? "bad" : f > 0.85 ? "warn" : "";
+// info: a number to read, not a limit (no amber or red, the bar shows up to 100 %)
+function bar(label, f, detail, hint = "", info = false) {
+  const cls = info ? "info" : f > 1 ? "bad" : f > 0.85 ? "warn" : "";
   return `<div class="dev-bar ${cls}" title="${hint}"><div class="dev-bar-top"><span>${label}</span><span class="mono">${detail}</span></div>
     <div class="dev-track"><div class="dev-fill" style="width:${Math.min(100, 100 * f).toFixed(1)}%"></div></div></div>`;
 }
@@ -26,7 +27,7 @@ function statusHtml(ctx) {
       <h3 class="sub-head" style="margin:0">Control processor</h3>
       ${bar("Audio-link handler, last", share(c.linkLast, c.block), pct(share(c.linkLast, c.block)), "on_block, in its interrupt: the share of an audio block it took")}
       ${bar("Audio-link handler, worst", share(c.linkWorst, c.block), pct(share(c.linkWorst, c.block)))}
-      ${bar("Main loop, longest pass", share(c.loopWorst, c.block), `${pct(share(c.loopWorst, c.block))} of a block`, "your callbacks, drawing, USB: long passes make the controls sluggish, never the sound")}
+      ${bar("Main loop, longest pass", share(c.loopWorst, c.block) / 100, `${share(c.loopWorst, c.block).toFixed(1)} blocks`, "your callbacks, drawing, USB, saving: long passes make the controls sluggish, never the sound (the bar is 100 blocks)", true)}
       ${bar("RAM", c.ramTotal ? c.ramUsed / c.ramTotal : 0, `${kb(c.ramUsed)} of ${kb(c.ramTotal)}`)}
       <h3 class="sub-head" style="margin:4px 0 0">DSP</h3>
       ${d ? `${bar("Audio block, last", share(d.last, d.block), pct(share(d.last, d.block)))}
@@ -83,14 +84,14 @@ async function poll(ctx) {
 }
 
 export default {
-  id: "dev", title: "Developer", icon: "gauge", world: "w-mods",
+  id: "dev", title: "Developer", icon: "gauge", world: "w-dev",
   available: (state) => state.pedal?.mode === MODE_OPEN && atLeast(state.pedal?.firmware?.platform, "0.7.0"),
   render(ctx) {
     const { icon, state } = ctx, fw = state.pedal?.firmware || {};
     if (D.serial !== state.pedalSerial) Object.assign(D, { serial: state.pedalSerial, lines: [], partial: "", pos: 0, status: null, err: null, lost: 0, lastStatus: 0 });
     const chips = [fw.title && fw.version ? `${fw.title} ${fw.version}` : fw.title, fw.platform ? `OpenGP5 ${fw.platform}` : null].filter(Boolean);
-    return ctx.banner("w-mods", "gauge", "Developer", "", { chips }) + `
-      <div class="cols w-mods" style="--n:2;--fc:var(--world)">
+    return ctx.banner("w-dev", "gauge", "Developer", "", { chips }) + `
+      <div class="cols w-dev" style="--n:2;--fc:var(--world)">
         <section class="card"><div class="card-head"><h2>${icon("list", 18)} Log</h2>
             <div class="row" style="gap:6px">
               <button class="btn small ${D.follow ? "" : "primary"}" data-act="follow" aria-pressed="${!D.follow}">${D.follow ? "Pause" : "Follow"}</button>

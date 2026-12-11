@@ -61,10 +61,11 @@ async function sendMessage(link, msg, { ackTimeout = 3000 } = {}) {
 }
 
 // A 11 xx command: true when the pedal ACKs with status 0. The pedal answers after the flash write (§4.3).
-export async function command(link, bytes, timeout = 4000, { deleting = false } = {}) {
+export async function command(link, bytes, timeout = 4000, { deleting = false, uploading = false } = {}) {
   const msg = Uint8Array.from(bytes);
-  const del = deleting && (msg[1] === 0x23 || msg[1] === 0x27);      // only through deleteSlots() below
-  if (msg[0] !== 0x11 || (FORBIDDEN.has(msg[1]) && !del)) throw new StockError(`Launchpad doesn't send 11 ${msg[1]?.toString(16)}.`);
+  const del = deleting && (msg[1] === 0x23 || msg[1] === 0x27);      // only through clearBank() below
+  const up = uploading && (msg[1] === 0x21 || msg[1] === 0x25);      // only through uploadSlot() below
+  if (msg[0] !== 0x11 || (FORBIDDEN.has(msg[1]) && !del && !up)) throw new StockError(`Launchpad doesn't send 11 ${msg[1]?.toString(16)}.`);
   await sendMessage(link, msg);
   const a = await recvPacket(link, isAck, timeout);
   if (!a) throw new NoAnswer("The pedal didn't confirm the change.");
@@ -183,6 +184,16 @@ export async function listPresets(link) {
   return out;
 }
 
+// Valeton's preset table (0x170000: preset N -> its flash slot) is in no firmware file. When it is blank (Valeton's
+// firmware installed without Launchpad, which writes it: storage.js), 12 40 says slot 255 for every preset, and the
+// pedal ignores every save, its own included, while still confirming it (seen on the pedal 2026-12-09).
+export async function presetTableOk(link) {
+  return (await listPresets(link)).every((p) => p.slot < PRESETS);
+}
+export const NO_TABLE = "Valeton's preset table is missing, so the pedal ignores every preset save (it happens when Valeton's " +
+  "firmware was installed with another tool). Install Valeton's firmware again from Launchpad's Firmware page, which writes the " +
+  "table, then try again.";
+
 export async function readPreset(link, n) {
   checkN(n);
   return decodePreset(await retry(link, () => request(link, [0x12, 0x4F, ...u16le(n)], 3000)));
@@ -220,6 +231,65 @@ export async function readGlobals(link, timeout = 800) {
 }
 export const OUTPUT_LEVEL = 0x0202;
 
+// The global settings a backup keeps and puts back (names seen on the pedal 2026-12-09, docs §4.6). One signed byte
+// each, written with 11 11 <id u16> <size u16> <value> (the 12 10 item layout; the handler range-checks nothing, so
+// Launchpad does). 0x0203 is the screen brightness in percent (its setter drives the backlight PWM, 0x485ec). The footswitch mode is byte 0 of 0x0407, written with
+// 11 15 <0> <value>. The output level is left out (it follows the VOLUME knob), and so is the language (0x0201): no USB
+// command sets it, so a restore can only say so.
+export const SETTINGS = [
+  { id: 0x0301, name: "Input level", min: -20, max: 20 },
+  { id: 0x0303, name: "No cab", min: 0, max: 1 },
+  { id: 0x0401, name: "Rec level", min: -20, max: 20 },
+  { id: 0x0402, name: "Monitor level", min: -20, max: 20 },
+  { id: 0x0405, name: "Bluetooth rec level", min: -20, max: 20 },
+  { id: 0x0203, name: "Screen brightness", min: 0, max: 100 },
+  { id: 0x0407, byte: 0, name: "Footswitch mode", min: 0, max: 2 },
+];
+export const LANGUAGE = 0x0201, LANGUAGES = ["English", "Chinese"];
+const settingKey = (s) => s.byte === undefined ? hex4(s.id) : `${hex4(s.id)}.${s.byte}`;
+const hex4 = (id) => "0x" + id.toString(16).padStart(4, "0");
+const signed = (b) => (b << 24) >> 24;
+
+/** Valeton's global settings as a backup keeps them: { values: { "0x0301": 3, ..., "0x0407.0": 2 }, language }.
+ *  Throws if the pedal leaves one out (a layout Launchpad doesn't know). */
+export async function readSettings(link) {
+  const g = await retry(link, () => readGlobals(link, 2000)), values = {};
+  for (const s of SETTINGS) {
+    const v = g.get(s.id);
+    if (!(v instanceof Uint8Array) || v.length <= (s.byte ?? 0)) throw new StockError("The pedal's settings are in a layout Launchpad doesn't know.");
+    values[settingKey(s)] = signed(v[s.byte ?? 0]);
+  }
+  const lang = g.get(LANGUAGE);
+  return { values, language: lang instanceof Uint8Array && lang.length === 1 ? lang[0] : null };
+}
+
+/** Is this a settings record Launchpad would write? (from a backup file: every value known and in range) */
+export function settingsOk(values) {
+  return !!values && typeof values === "object" &&
+    SETTINGS.every((s) => { const v = values[settingKey(s)]; return Number.isInteger(v) && v >= s.min && v <= s.max; });
+}
+
+/** Put the settings back: only the ones that differ, then read back. Returns { changed, language } where language is
+ *  the backup's language name when the pedal's differs (it has to be set on the pedal). Throws if one doesn't take. */
+export async function writeSettings(link, saved) {
+  if (!settingsOk(saved.values)) throw new StockError("The settings in this backup aren't ones Launchpad can write.");
+  const now = await readSettings(link);
+  let changed = 0;
+  for (const s of SETTINGS) {
+    const k = settingKey(s), v = saved.values[k];
+    if (now.values[k] === v) continue;
+    const msg = s.byte === undefined ? [0x11, 0x11, s.id & 0xFF, s.id >> 8, 1, 0, v & 0xFF] : [0x11, 0x15, s.byte, v & 0xFF];
+    if (!await retry(link, () => command(link, msg))) throw new StockError(`The pedal refused the setting "${s.name}".`);
+    changed++;
+  }
+  const back = await readSettings(link);
+  const wrong = SETTINGS.filter((s) => back.values[settingKey(s)] !== saved.values[settingKey(s)]);
+  if (wrong.length) throw new StockError(`The pedal didn't take: ${wrong.map((s) => s.name).join(", ")}.`);
+  const language = saved.language !== null && saved.language !== undefined && saved.language !== back.language
+    ? (LANGUAGES[saved.language] ?? `language ${saved.language}`) : null;
+  return { changed, language };
+}
+
 export async function currentPreset(link) {
   const r = await request(link, [0x12, 0x43]);
   return r[2] | (r[3] << 8);
@@ -245,7 +315,10 @@ export async function writePreset(link, n, p) {
   if (bad.length) throw new StockError("This preset can't be written: " + bad.join("; ") + ".");
   if (!await retry(link, () => command(link, encodePreset(p, n), 6000))) throw new StockError(`The pedal refused to save preset ${label(n)}.`);
   const back = await readPreset(link, n);
-  if (!samePreset(back, p)) throw new StockError(`Preset ${label(n)} didn't read back as written. Its old contents may be gone; try writing it again.`);
+  if (!samePreset(back, p)) {
+    if (!await presetTableOk(link)) throw new StockError(NO_TABLE);
+    throw new StockError(`Preset ${label(n)} didn't read back as written. Its old contents may be gone; try writing it again.`);
+  }
   return back;
 }
 
@@ -292,7 +365,9 @@ export const BANKS = {
 export async function listBank(link, kind) {
   const b = BANKS[kind], r = await retry(link, () => request(link, [0x12, b.list], 4000));
   if (r.length < 2 + b.slots * 17) throw new StockError(`The pedal's ${b.title} list is incomplete.`);
-  return Array.from({ length: b.slots }, (_, i) => ({ i, id: b.id(i), used: r[2 + i] !== 0,
+  // the byte per slot: 0 = holds a user's SnapTone / IR, 1 = empty or one of the 50 built-in models (V1.0.6, tested
+  // on the pedal 2026-12-07: empty slots and built-ins say 1, restored SnapTones 0)
+  return Array.from({ length: b.slots }, (_, i) => ({ i, id: b.id(i), used: r[2 + i] === 0,
     name: new TextDecoder("latin1").decode(r.subarray(2 + b.slots + 16 * i, 2 + b.slots + 16 * (i + 1))).split("\0")[0] }));
 }
 // Delete every slot in use; returns { deleted, left } after reading the list back. progress(done, total)
@@ -309,6 +384,30 @@ export async function clearBank(link, kind, progress = () => {}) {
   const left = (await listBank(link, kind)).filter((s) => s.used);
   return { deleted: before.length - left.length, left: left.length };
 }
+
+// Put a SnapTone or user IR from a backup back into its slot (valetonstore.js uploadMessage: 11 25 / 11 21, as
+// Valeton Suite sends them). The pedal looks the model ID up and, if it isn't found, writes slot 0, so the ID must be
+// the one the list shows for that slot right now. Then the list is read back: true when the slot holds that name.
+export async function uploadSlot(link, type, slot, msg) {
+  const b = BANKS[type], list = await listBank(link, type), id = b.id(slot);
+  const sent = msg[2 + 4] | (msg[2 + 5] << 8) | (msg[2 + 6] << 16) | (msg[2 + 7] << 24);
+  if (!list[slot] || list[slot].id !== id || sent >>> 0 !== id) throw new StockError(`The pedal has no ${b.title} slot ${slot + 1}. Nothing was written.`);
+  if (msg[1] !== (type === "snaptone" ? 0x25 : 0x21)) throw new StockError("Not a SnapTone or IR upload. Nothing was written.");
+  // The pedal confirms the USB message at once, but its DSP takes about a second to write the flash, and an upload
+  // sent meanwhile is lost (tested 2026-12-07: 3 of 11 sent back to back went missing). So wait until the list shows
+  // it; send it again if it doesn't turn up.
+  const name = new TextDecoder("latin1").decode(msg.subarray(2 + 8, 2 + 24)).split("\0")[0];
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await retry(link, () => command(link, msg, 15000, { uploading: true }));
+    for (const end = now() + UPLOAD_WAIT; now() < end;) {
+      await sleep(400); link.flush();
+      const back = (await listBank(link, type))[slot];
+      if (back.used && back.name === name) return true;
+    }
+  }
+  return false;
+}
+const UPLOAD_WAIT = 6000;
 
 // Every preset blank (Valeton's own blank preset, "GP-5"), so the factory presets don't come back in 00..49.
 // 50..99: reset (11 46 gives the blank there); 00..49: the blank read from 50, written with 11 4F and read back.

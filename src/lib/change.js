@@ -7,6 +7,8 @@ import { imageKind, currentKind, wipeStorage } from "./storage.js";
 
 const KIND_TITLE = { stock: "Valeton's firmware", nam: "NAM Loader", dreamcatcher: "Dreamcatcher", tuner: "Strobe tuner", opengp5: "OpenGP5 firmware" };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// OpenGP5 1.2 and later read Valeton's SnapTones and user IRs into a backup
+const keepsSnapTones = (v) => { const [a = 0, b = 0] = String(v || "0").split(".").map(Number); return a > 1 || (a === 1 && b >= 2); };
 
 // sections: [[type, data]] to flash; imageBytes: the whole image (to tell what it installs), or target given.
 // backupNow(): makes and saves a backup, true when saved. say(text), progress(name, done, total)
@@ -20,9 +22,10 @@ export async function changeFirmware(ctx, { sections, imageBytes, target, backup
     // say plainly what's lost, and offer a backup first (Valeton's presets and OpenGP5 data can both be backed up)
     const lost = cur === "stock" ? "Valeton's presets" : cur ? `everything ${KIND_TITLE[cur] || "the current firmware"} keeps on the pedal (tones, presets, settings)`
       : "the presets, tones and settings stored on the pedal";
-    const back = target.kind === "stock" ? " Valeton's firmware comes back with its factory presets." : "";
+    const back = target.kind === "stock" ? " Valeton's firmware comes back with its factory presets, and its update clears SnapTones and user IRs"
+      + (keepsSnapTones(state.pedal?.firmware?.platform) ? " (a backup made now keeps them)." : ".") : "";
     const canBackup = (state.pedal?.mode === F.MODE_OPEN || state.pedal?.mode === F.MODE_STOCK) && !!state.link;
-    const snap = cur === "stock" ? "\n\nSnapTones and user IRs can't be backed up by Launchpad and may be lost: export them in Valeton Suite first if you want to keep them. Global settings stay on the pedal." : "";
+    const snap = cur === "stock" ? "\n\nSnapTones and user IRs stay on the pedal while OpenGP5 firmware runs, but reinstalling Valeton's firmware clears them. Back them up from a firmware on OpenGP5 1.2 or later before you go back. Global settings stay on the pedal." : "";
     const answer = await ctx.choose(`Install ${target.title}?`,
       `Installing ${target.title} erases ${lost}.${back}${canBackup ? " Back them up first if you want them later." : ""}${snap}`,
       [{ value: "cancel", label: "Cancel" }, { value: "flash", label: "Erase and install", danger: true },

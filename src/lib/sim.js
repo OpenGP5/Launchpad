@@ -8,7 +8,9 @@ import { StockModel } from "./stocksim.js";
 import { DC, IDS, latest, planSave, applyPlan, decodeDreamcatcher, encodeDreamcatcher, STORE_SIZE } from "./gp5store.js";
 import { parseHeader, RUNS, HDR } from "./gp5files.js";
 import { crc32 } from "./gp5nam.js";
+import { STORE as VSTORE } from "./valetonstore.js";
 import { parseToneRecord, makeToneRecord, toneIrs, TONE_REC, NAM_OWNER } from "./namfiles.js";
+import { paramKey, recordId, decodeParamRecord, encodeParamRecord, PRESET_PARAMS, NAM_BYPASS_TONE, BYPASS_TONE_DEFAULTS } from "./nampresets.js";
 
 // NAM Loader 1.3.1's parameters (7E 10 / 7E 11), as its nds32/firmware.c answers them: gate, EQ and IR of the
 // capture playing (kept per capture in the store record AMPT), and the slot playing; 1.4: its output and input
@@ -55,6 +57,58 @@ class NamLive {
     if (e[k].crc !== this.p.dspCrc || !e[k].crc) { e[k].crc = this.p.dspCrc; e[k].v = [0, 12, 12, 12, 24, 24]; e[k].ir = 0; }
     if (id === 6) e[k].ir = x ? x + 1 : 1; else if (lv) e[k].v[id - 4] = x; else e[k].v[id - 2] = x;
     this.save(e); return true;
+  }
+}
+
+// NAM Loader 1.6: the sound is one of 8 presets (the platform's, 7E 17), each with its capture, IR, tone and On; a
+// change to the preset playing is saved into its record at once (the pedal waits 2 s). The capture the DSP reports is
+// the preset's (0 when it has none).
+class Nam16 extends NamLive {
+  constructor(pedal) {
+    super(pedal);
+    this.v = new Map([[0, 1], [1, 0], [10, 0], ...PRESET_PARAMS.map(([, id, d]) => [id, d]),
+      ...BYPASS_TONE_DEFAULTS.map((d, i) => [NAM_BYPASS_TONE + i, d])]);   // the bypass sound's own (1.6)
+    this.cur = 0;
+    if (!this.record(0)) this.write(0, "");
+    this.load(0);
+  }
+  img() { return this.p.flash.slice(STORE, STORE + STORE_SIZE); }
+  record(n) { const r = latest(this.img()).get(recordId("nam", n)); return r ? { m: decodeParamRecord(r.data), name: new TextDecoder().decode(r.data.subarray(5, 17)).replace(/\0.*$/, "") } : null; }
+  write(n, name) {
+    const vals = new Map(PRESET_PARAMS.map(([k, id]) => [paramKey(k), this.v?.get(id) ?? 0]));
+    const img = this.img();
+    this.p.flash.set(applyPlan(img, planSave(img, recordId("nam", n), encodeParamRecord(name, vals))), STORE);
+  }
+  load(n) {
+    const r = this.record(n);
+    if (!r) return false;
+    for (const [k, id, d] of PRESET_PARAMS) this.v.set(id, r.m.get(paramKey(k)) ?? (k === "On" ? 1 : d));
+    this.cur = n; this.follow(); return true;
+  }
+  follow() { const s = this.v.get(7), b = this.bank().bank; this.p.dspCrc = s && b[s - 1] ? b[s - 1].crc : 0; }
+  get(id) { return this.v.has(id) ? this.v.get(id) : null; }
+  set(id, x) {
+    if (!this.v.has(id)) return false;
+    this.v.set(id, x);
+    if (PRESET_PARAMS.some(([, i]) => i === id)) { this.write(this.cur, this.record(this.cur)?.name || ""); this.follow(); }
+    return true;
+  }
+  presets(pl) {
+    const op = pl[2], n = pl[3];
+    if (op === 0) {
+      let used = 0; for (let k = 0; k < 8; k++) if (this.record(k)) used |= 1 << k;
+      return [0x7E, 0x17, 1, 8, this.cur, 0, used, 0, 0, 0, 0, 0, 0, 0];
+    }
+    if (op === 1) return [0x7E, 0x17, this.load(n) ? 1 : 0];
+    if (op === 2) { this.write(n, this.record(n)?.name || ""); this.cur = n; return [0x7E, 0x17, 1]; }
+    if (op === 3) return [0x7E, 0x17, 1, ...new TextEncoder().encode(this.record(n)?.name || ""), 0];
+    if (op === 4) {
+      const r = this.record(n); if (!r) return [0x7E, 0x17, 0];
+      const img = this.img(), name = new TextDecoder().decode(pl.subarray(4)).slice(0, 12);
+      this.p.flash.set(applyPlan(img, planSave(img, recordId("nam", n), encodeParamRecord(name, r.m))), STORE);
+      return [0x7E, 0x17, 1];
+    }
+    return [0x7E, 0x17, 0];
   }
 }
 
@@ -130,6 +184,17 @@ export class SimPedal extends FakePedal {
     this.stock = new StockModel(stock || {});
   }
   // ---- the developer commands of platform 0.7: a log ring like gp5_log.c's, and a load report (lib/devtools.js)
+  // Valeton's SnapTones and user IRs left in the DSP's flash (valetonstore.js), when the simulation has some
+  dspFlash(a) {
+    const st = this.valeton; if (!st) return 0xFF;
+    const o = a - VSTORE;
+    if (o >= 0 && o < st.index.length) return st.index[o];
+    const d = st.sectors.get(Math.floor(o / 4096)); return d && o % 4096 < d.length ? d[o % 4096] : 0xFF;
+  }
+  sectorUsed(a) {
+    const o = a - VSTORE; if (!this.valeton || o < 0) return false;
+    return o < this.valeton.index.length ? this.valeton.index.subarray(o, o + 4096).some((v) => v !== 0xFF) : this.valeton.sectors.has(o / 4096);
+  }
   dev() { return this.identity && this.mode === F.MODE_OPEN && !(this.platform.split(".").map(Number).reduce((a, x) => a * 1000 + x, 0) < 7000); }
   logLine(text) {
     const ms = Date.now() - (this.t0 ??= Date.now());
@@ -210,6 +275,10 @@ export class SimPedal extends FakePedal {
         return [[0x7E, 0x19, 1, this.direct === false ? 0 : 1, 0, ...Array(12).fill(0), 0, 0, 0, 0, 0, 0, 0]];   // + counters, all 0
       case 0x18: return this.dev() ? [this.logReply(a)] : out;          // the log (platform 0.7)
       case 0x14: return this.dev() ? [this.statusReply(pl.length > 2 && pl[2] === 1)] : out;   // load and memory (0.7)
+      case 0x17:                                       // presets (1.0): NAM Loader 1.6
+        if (this.firmware !== "nam" || !(this.namVersion >= "1.6.0")) return out;
+        this.nam ??= new Nam16(this);
+        return [this.nam.presets(pl)];
       case 0x0E:
         if (!this.identity) return out;
         this.reloads.push(u32(pl, 2));
@@ -218,7 +287,7 @@ export class SimPedal extends FakePedal {
       case 0x10: case 0x11: {                          // live settings (0.5.4)
         if (!this.identity || this.platform < "0.5.4") return out;
         if (this.firmware === "nam" && this.namVersion >= "1.3.1") {
-          this.nam ??= new NamLive(this);
+          this.nam ??= this.namVersion >= "1.6.0" ? new Nam16(this) : new NamLive(this);
           const id = pl[2] | (pl[3] << 8);
           if (pl[1] === 0x10) return [[0x7E, 0x10, this.nam.set(id, u32(pl, 4)) ? 1 : 0]];
           const vals = [];
@@ -246,13 +315,25 @@ export class SimPedal extends FakePedal {
           const off = a - DATA;
           if (off >= 0 && off % SLOT === 0 && u32(this.flash, a) === 0x31523241) this.dspCrc = u32(this.flash, a + 8);
           // a finished tone file (header written last): the NAM player picks it up
-          if (a % 0x1000 === 0 && u32(this.flash, a) === 0x46355047 && u32(this.flash, a + 8) === 0x42504D41 && u32(this.flash, a + 64) === 0x31523241)
-            this.dspCrc = u32(this.flash, a + 64 + 8);
+          if (a % 0x1000 === 0 && u32(this.flash, a) === 0x46355047 && u32(this.flash, a + 8) === 0x42504D41 && u32(this.flash, a + 64) === 0x31523241) {
+            if (this.namVersion >= "1.6.0") { this.nam ??= new Nam16(this); this.nam.follow(); }   // (1.6: only its preset's slot)
+            else this.dspCrc = u32(this.flash, a + 64 + 8);
+          }
         }
         return [[0x7E, 0x08, ok ? 1 : 0]];
       }
-      case 0x03: return [[0x7E, 0x03, 1]];
+      case 0x03: {                                     // stage a DSP payload
+        const off = pl[2] | (pl[3] << 8); this.staged ??= new Uint8Array(400); this.staged.set(pl.subarray(4), off);
+        return [[0x7E, 0x03, 1]];
+      }
       case 0x04: {
+        const c = this.staged ? this.staged[0] | (this.staged[1] << 8) : 0;
+        if ((c === 0x7F08 || c === 0x7F09) && this.identity && this.platform >= "1.2") {   // the DSP's flash (1.2): Valeton's store
+          const at = u32(this.staged, 4), k = u32(this.staged, 8), r = [c & 0xFF, c >> 8, 0, 0];
+          for (let i = 0; i < k; i++) r.push(c === 0x7F08 ? this.dspFlash(at + i) : +this.sectorUsed(at + i * 4096));
+          r[2] = r.length;
+          return [[0x7E, 0x04, 1, r.length, ...r]];
+        }
         const r = new Uint8Array(40); r.set([0x30, 0x7F, 40, 0]); new DataView(r.buffer).setUint32(28, this.dspCrc, true);
         return [[0x7E, 0x04, 1, 40, ...r]];
       }

@@ -26,10 +26,10 @@ export async function cmd(link, payload, timeout = 1000) {
 
 // ------------------------------------------------------------------ which firmware
 
-// Firmwares built with OpenGP5, recognised by text in their code (works with every release so far). A
-// platform that answers the identity command 7E 0D says it directly (platform/nds32/main.c).
+// Firmwares built with OpenGP5, recognised by text in their code: any one of a firmware's marks (works with every
+// release so far). A platform that answers the identity command 7E 0D says it directly (platform/nds32/main.c).
 export const FIRMWARES = {
-  nam: { title: "NAM Loader", marks: ["push to load"] },
+  nam: { title: "NAM Loader", marks: ["push to load", "\"id\":\"nam\","] },   // 1.6 dropped the first; the second is its 1.0 metadata
   dreamcatcher: { title: "Dreamcatcher", marks: ["DREAMCATCHER"] },
   tuner: { title: "Strobe tuner", marks: ["play a string"] },
   opengp5: { title: "OpenGP5 firmware", marks: [] },
@@ -49,9 +49,11 @@ function findText(bytes, text) {
 // { kind, title, platform } of the open firmware on the pedal. progress(fraction) while it reads.
 export async function identify(link, progress = () => {}) {
   let id = await cmd(link, [0x7E, 0x0D], 300);
-  // Over Bluetooth the pedal runs OpenGP5 1.0, which always answers this; right after connecting its first replies
-  // can be lost (the computer hasn't switched notifications on yet): ask again rather than scan its code (slow there)
-  for (let k = 0; !id && link.bluetooth && k < 6; k++) id = await cmd(link, [0x7E, 0x0D], 1000);
+  // Right after the port opens the first reply can be lost: over Bluetooth (the computer hasn't switched notifications
+  // on yet), and over USB too (seen 2026-12-07: NAM Loader 1.6 then showed as "OpenGP5 firmware", as its code no longer
+  // holds the text the scan looks for). Ask again before scanning the code; over USB that costs only the platforms
+  // before 0.3, which never answer, two seconds.
+  for (let k = 0; !id && k < (link.bluetooth ? 6 : 2); k++) id = await cmd(link, [0x7E, 0x0D], 1000);
   if (id && id.length >= 7 && id[2] === 1) {           // 7E 0D 1 <platform major minor patch> <name, zero-terminated>
     const name = new TextDecoder().decode(id.subarray(6)).split("\0")[0];
     let meta = await readPedalMeta(link).catch(() => null);         // 1.0: the firmware says what it is
@@ -81,7 +83,7 @@ async function identifyByCode(link, progress) {
   // is, and older, longer firmwares leave their bytes behind it.)
   const code = new Uint8Array(APP_MAX);
   let have = 0, version = -1;
-  const match = () => Object.entries(FIRMWARES).find(([, f]) => f.marks.length && f.marks.every((m) => findText(code.subarray(0, have), m) >= 0));
+  const match = () => Object.entries(FIRMWARES).find(([, f]) => f.marks.some((m) => findText(code.subarray(0, have), m) >= 0));
   while (have < APP_MAX) {
     const c = await flashRead(link, APP + have, SCAN);
     code.set(c, have); have += SCAN;
@@ -126,11 +128,19 @@ async function program(link, addr, bytes) {
   }
 }
 
-// Save a record the way the firmware would (gp5_store_save), then read it back. The firmware keeps its own
-// copy in memory: it sees the new record after a restart.
-export async function storeSave(link, id, data) {
-  const img = await readStore(link);
-  const plan = planSave(img, id, data);
+// Save a record the way the firmware would (gp5_store_save), then read it back. img: the store as just read, to
+// save a read. The firmware saves on its own too (a preset 2 s after a change): the place a record goes to must
+// still be blank right before it is written, else the store is read again.
+export async function storeSave(link, id, data, img = null) {
+  let plan = null;
+  for (let tries = 0; tries < 3 && !plan; tries++) {
+    img = img || await readStore(link);
+    plan = planSave(img, id, data);
+    if (plan.erase.length) break;
+    const there = await flashRead(link, STORE + plan.at, plan.bytes.length);
+    if (there.some((v) => v !== 0xFF)) { plan = null; img = null; }
+  }
+  if (!plan) throw new DeviceError("The pedal kept saving while this was sent. Try again.");
   for (const e of plan.erase) {
     const r = await cmd(link, [0x7E, 0x07, ...le32(STORE + e)], 5000);
     if (!r || r.length < 3 || !r[2]) throw new DeviceError("The pedal refused to erase its settings store.");
@@ -138,8 +148,8 @@ export async function storeSave(link, id, data) {
   // header last: a record is only valid once its first words are in
   await program(link, STORE + plan.at + 16, plan.bytes.subarray(16));
   await program(link, STORE + plan.at, plan.bytes.subarray(0, 16));
-  const back = latest(await readStore(link)).get(id);
-  if (!back || back.data.length !== data.length || back.data.some((v, i) => v !== data[i]))
+  const back = await flashRead(link, STORE + plan.at, plan.bytes.length);
+  if (back.some((v, i) => v !== plan.bytes[i]))
     throw new DeviceError("The settings did not read back correctly. Nothing else was changed; try again.");
   return { reloaded: await storeChanged(link, id) };
 }

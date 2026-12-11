@@ -20,7 +20,8 @@ export function namLayout(firmware) {
   const irBank = firmware?.kind === "nam" && (a > 1 || (a === 1 && b >= 3));
   const c = parseInt(String(firmware?.version || "").split(".")[2], 10) || 0;
   const play = irBank && (a > 1 || b > 3 || c >= 1);              // 1.3.1: the computer can choose the slot playing
-  return { slots: irBank ? 30 : SLOTS, irs: IRS, irBank, play };
+  const presetsFirst = irBank && (a > 1 || b >= 6);                // 1.6: the sound is a preset; captures and IRs are only files
+  return { slots: irBank ? 30 : SLOTS, irs: IRS, irBank, play, presetsFirst };
 }
 const DATA = RUNS[1].base;                          // the old data area = files run B
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -57,9 +58,10 @@ async function waitPlaying(link, crc) {
   return false;
 }
 
-// Put a capture file into tone slot i and wait until the pedal plays it. Short of room, IRs still in the old
-// format are made smaller first (one sector each instead of two; the same IR to the pedal's ear).
-export async function putToneFile(link, i, blob, progress = () => {}) {
+// Put a capture file into tone slot i and wait until the pedal plays it (before NAM Loader 1.6, which played every
+// capture sent; 1.6 plays it only when the preset playing has that slot: wait false). Short of room, IRs still in the
+// old format are made smaller first (one sector each instead of two; the same IR to the pedal's ear).
+export async function putToneFile(link, i, blob, progress = () => {}, { wait = true } = {}) {
   if (blob.length > SLOT_BYTES) throw new Error("this capture is too big for a slot (only A2-Lite fits)");
   const t = await readToneFiles(link), opts = { avoidRuns: t.legacy.length ? [1] : [] };
   try { await writeFile(link, NAM_OWNER, toneName(i), blob, progress, opts); }
@@ -69,7 +71,7 @@ export async function putToneFile(link, i, blob, progress = () => {}) {
     await writeFile(link, NAM_OWNER, toneName(i), blob, progress, opts);
   }
   await cmd(link, [0x7E, 0x0E, ...[NAM_OWNER & 255, (NAM_OWNER >>> 8) & 255, (NAM_OWNER >>> 16) & 255, NAM_OWNER >>> 24]], 500);
-  return waitPlaying(link, blobInfo(blob).crc);
+  return wait ? waitPlaying(link, blobInfo(blob).crc) : true;
 }
 
 export async function emptyToneFile(link, i) { return deleteFile(link, NAM_OWNER, toneName(i)); }
@@ -183,7 +185,7 @@ export async function setToneEntry(link, i, crc, patch) {
 export async function setToneIr(link, i, crc, ir) { return setToneEntry(link, i, crc, { ir }); }
 
 // NAM Loader's parameters (its params.h): live settings 7E 10 / 7E 11
-export const NAM_P = { CAB: 0, TAPS: 1, GATE: 2, BASS: 3, MID: 4, TREBLE: 5, IR: 6, SLOT: 7, OUTPUT: 8, INPUT: 9 };
+export const NAM_P = { CAB: 0, TAPS: 1, GATE: 2, BASS: 3, MID: 4, TREBLE: 5, IR: 6, SLOT: 7, OUTPUT: 8, INPUT: 9, BYPASS: 10, ON: 11 };
 
 /** Play slot i on the pedal (NAM Loader 1.3.1: parameter SLOT); waits until it plays. -1: the built-in capture. */
 export async function playSlot(link, i, crc) {
@@ -201,7 +203,7 @@ export function renamedBlob(blob, name) {
 }
 /** Rename slot i's capture: a new file (the name is inside it, so its checksum changes) and its settings moved
  *  to the new checksum. The pedal plays a capture as soon as it arrives: the one that played before plays again. */
-export async function renameCapture(link, i, name) {
+export async function renameCapture(link, i, name, { presetsFirst = false } = {}) {
   const dir = await listFiles(link), f = dir.files.find((x) => x.owner === NAM_OWNER && x.name === toneName(i));
   if (!f) throw new Error("That slot is empty.");
   const old = await readFile(link, f), before = await dspCaptureCrc(link), oldCrc = blobInfo(old.subarray(0, 68)).crc;
@@ -211,6 +213,7 @@ export async function renameCapture(link, i, name) {
   await writeFile(link, NAM_OWNER, toneName(i), blob);
   await cmd(link, [0x7E, 0x0E, ...[NAM_OWNER & 255, (NAM_OWNER >>> 8) & 255, (NAM_OWNER >>> 16) & 255, NAM_OWNER >>> 24]], 500);
   if (before === oldCrc) return waitPlaying(link, crc);                 // it was playing: it plays under its new name
+  if (presetsFirst) return true;                                        // (1.6 plays it only if its preset has it)
   await waitPlaying(link, crc);
   const t = await readToneFiles(link, { slots: 30 }), k = t.bank.findIndex((s) => s && s.crc === before);
   if (k >= 0) await playSlot(link, k, before);                          // back to the one that played

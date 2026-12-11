@@ -7,6 +7,7 @@
 import { DC } from "../lib/gp5store.js";
 import { paramSet, paramsRead } from "../lib/device.js";
 import { SECTIONS, ITEMS, liveId, valueText, itemName } from "../lib/dcformat.js";
+import { typeIn } from "../lib/typein.js";
 
 const L = {
   serial: -1, vals: null, preset: 0, used: 0, changed: 0,
@@ -257,6 +258,8 @@ function wireKnob(box, k, it) {
     e.preventDefault(); set(to);
   });
   k.addEventListener("dblclick", () => set(DC.DEFAULTS[idx(it.key)]));
+  typeIn(k.closest(".dck"), { label: aname(it, L.vals), texts: () => Array.from({ length: it.n }, (_, i) => valueText(it.key, lo + i, L.vals)),
+    current: () => L.vals[idx(it.key)] - lo, set: (i) => set(lo + i) });
 }
 
 export function mountLive(root, ctx) {

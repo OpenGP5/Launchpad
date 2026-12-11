@@ -25,8 +25,16 @@ async function loadCatalog(ctx) {
 // the catalog's listings that aren't simply what ships with Launchpad (same id and version)
 function catalogList() {
   const bundled = new Map((ui.manifest || []).map((m) => [m.id, (m.version.match(/\d+\.\d+\.\d+/) || [""])[0]]));
-  return catalogEntries(ui.cat?.index).filter((e) => bundled.get(e.id) !== e.latest.version);
+  return catalogEntries(ui.cat?.index).filter((e) => !bundled.has(e.id) || newer(e.latest.version, bundled.get(e.id)));
 }
+
+// a > b for versions like "1.6.0" (an older or equal catalog entry of a built-in firmware isn't offered)
+export function newer(a, b) {
+  const x = String(a).split(".").map(Number), y = String(b).split(".").map(Number);
+  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+  return false;
+}
+const FW_ICON = { nam: "wave-sine", dreamcatcher: "sparkles" };   // each firmware's own icon, as in the rail
 
 function choose(ctx, title, bytes, source, description = "", extra = {}) {
   ui.result = null; ui.log = []; ui.progress = null;
@@ -44,7 +52,7 @@ function catalogHtml(ctx) {
   if (!list.length) return stale + `<p class="faint" style="font-size:13px">Nothing more yet. Made a firmware? List it: OpenGP5's catalog/README.md.</p>`;
   return stale + `<div class="list">${list.map((e) => `
       <button class="item tall pick ${ui.chosen?.source === "catalog:" + e.id ? "sel" : ""}" data-cat="${esc(e.id)}" ${ui.getting ? "disabled" : ""}>
-        <span class="pill world" style="width:30px;height:30px;justify-content:center;padding:0;border-radius:9px">${icon(e.official ? "sparkles" : "puzzle", 16)}</span>
+        <span class="pill world" style="width:30px;height:30px;justify-content:center;padding:0;border-radius:9px">${icon(FW_ICON[e.id] || "puzzle", 16)}</span>
         <span class="main"><span class="name">${esc(e.name)} <span class="faint" style="font-weight:500">by ${esc(e.author)}</span></span>
           <span class="sub clamp2" title="${esc(e.description)}">${ui.getting === e.id ? "Downloading and checking…" : esc(e.description)}</span></span>
         <span class="stack" style="gap:4px;align-items:flex-end"><span class="pill mono">${esc(e.latest.version)}</span>
@@ -53,7 +61,7 @@ function catalogHtml(ctx) {
 }
 
 export default {
-  id: "flash", title: "Flash firmware", icon: "bolt", world: "w-flash",
+  id: "flash", title: "Flash firmware", rail: "Flash", icon: "bolt", world: "w-flash",
   render(ctx) {
     const { esc, icon, state } = ctx;
     if (!ui.manifest) { loadManifest(ctx); }
@@ -93,7 +101,7 @@ export default {
               <button class="link" data-repo="${esc(c.entry.repo)}">Source and releases</button></span></div>` : ""}${c ? `<table class="plain"><thead><tr><th>Part</th><th>Size</th><th>Contents</th></tr></thead><tbody>${sections}</tbody></table>` :
                 '<p class="muted">Choose a firmware.</p>'}
           <div class="stack" style="margin-top:14px">
-            ${c && currentKind(ctx.state.pedal) === "stock" && imageKind(c.bytes).kind !== "stock" ? `<div class="note warn">${icon("alert-triangle", 16)}<span><b>Leaving Valeton's firmware?</b> Export your SnapTones and user IRs in Valeton Suite first: Launchpad can't back them up, and they may not survive. Launchpad backs up your 100 presets when you flash; global settings stay on the pedal.</span></div>` : ""}
+            ${c && currentKind(ctx.state.pedal) === "stock" && imageKind(c.bytes).kind !== "stock" ? `<div class="note warn">${icon("alert-triangle", 16)}<span><b>Leaving Valeton's firmware?</b> Launchpad backs up your presets when you flash, and your SnapTones and user IRs too when the \u201cBack up SnapTones and user IRs\u201d mod is installed (Mods). They stay on the pedal either way, for when Valeton's firmware is back.</span></div>` : ""}
             <label class="check"><input type="checkbox" id="agree" ${ui.agree ? "checked" : ""}><span>Keep the pedal connected until it's done. Custom firmware is at your own risk.</span></label>
             <p class="faint" style="font-size:12.5px">${esc(where)}</p>
             <div class="row"><button class="btn primary" data-act="flash" ${canFlash ? "" : "disabled"} aria-describedby="flash-why">${icon("bolt", 16)} Flash${c ? " " + esc(c.title) : ""}</button>
