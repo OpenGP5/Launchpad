@@ -36,7 +36,9 @@ else {
     });
     if (prefs.maximized) win.maximize();
     // development only: LAUNCHPAD_SIM=stock (or nam, dreamcatcher, ...) opens the app with a simulated pedal
-    const sim = !app.isPackaged && process.env.LAUNCHPAD_SIM;
+    // --pretend-pedal: a simulated GP-5 on Valeton's firmware, to try the app (and a screen reader) without a pedal
+    const pretend = process.argv.includes("--pretend-pedal") ? "stock" : null;
+    const sim = pretend || (!app.isPackaged && process.env.LAUNCHPAD_SIM);
     win.loadFile(path.join(__dirname, "src", "index.html"), sim ? { hash: `sim=${sim}` } : undefined);
     // links open in the user's browser, never inside the app
     win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return { action: "deny" }; });
