@@ -10,6 +10,7 @@
     "start": "electron .",
     "icon": "electron scripts/icon.cjs",
     "test": "node --test test/*.test.mjs",
+    "sync": "node scripts/sync-libs.mjs",
     "dist:mac": "electron-builder --mac",
     "dist:win": "electron-builder --win",
     "dist:linux": "electron-builder --linux"

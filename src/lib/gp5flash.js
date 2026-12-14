@@ -1,8 +1,10 @@
-// The same code as OpenGP5's web flasher (docs/flasher/gp5flash.js); changes go to both.
+// Copied from OpenGP5's docs/flasher/gp5flash.js by scripts/sync-libs.mjs: change it there.
 // GP-5 flasher core: image checks, USB-MIDI framing and the factory loader's update session.
 // A port of tools/gp5tool.py + tools/gp5_proto.py + tools/htfw.py (same frames, waits and retries).
-// No browser APIs in here: the MIDI connection comes in as a `ports` object (webmidi.js on a page,
+// (catalog.js: the reader for a firmware's metadata.) No browser APIs in here: the MIDI connection comes in as a `ports` object (webmidi.js on a page,
 // a simulated pedal in the tests), so this file runs in browsers and in Node alike.
+
+import { parseMeta } from "./catalog.js";
 
 export const SECTIONS = { app: 0x62, dsp: 0x63, "dsp-data": 0x67, models: 0x66, presets: 0x65 };
 export const NAMES = Object.fromEntries(Object.entries(SECTIONS).map(([k, v]) => [v, k]));
@@ -35,7 +37,17 @@ export const RECOVERY = "Recovery: unplug the pedal, hold the foot switch and th
 export const Timing = { reply: 1000, ack: 5000, begin: 30000, beginSettle: 10000, settle: 1500, final: 8000,
                         reenum: 45000, retries: 6, retryDelay: 50, poll: 150 };
 
-export class Problem extends Error {}
+export class Problem extends Error {
+  status = null;     // the pedal's last update status when it refused a frame (null: it didn't answer)
+}
+
+// Why the first section didn't start. 01: the loader answered and refused, whatever version check it got (see
+// updateVersion). A stalled DSP updater gives no answer at all: the loader waits for it without end.
+const DOCS = "https://opengp5.github.io/docs/platform/known-limits/";
+export const refused = (sent) => "Nothing was written. The pedal refused to start the update, even after a version check " +
+  `(sent: ${sent.join(", ")}). This is not the DSP updater fault.\nWhat is known, and where to report it: ${DOCS}#error-code-01`;
+export const STALLED = "Nothing was written. If this happens every time, the audio processor's updater is stalling, " +
+  `a known fault on some pedals: ${DOCS}#reported-dsp-update-fault`;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const now = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
@@ -127,6 +139,26 @@ export function inspect(blob) {
   if (errs.length) throw new Problem("image would not boot:\n  " + errs.join("\n  "));
   return { sections, lines };
 }
+
+// ---- the version check sent before ENTER
+// Some pedals refuse the first BEGIN with 01 unless a version check came before ENTER (OpenGP5 #17, #20); they probably
+// have another factory loader than the one this was written for. The message is 11 69 and "V" + three digits + NUL, as
+// Valeton Suite sends it. Both kinds of loader answer it 14 08 01, so its answer says nothing and is ignored. The rule
+// behind it isn't known: V130 worked (Tremolo 1.3.0), V000 didn't. So the image's own version goes first, and if BEGIN
+// is still refused with nothing written, V130 once more.
+const KNOWN_VERSION = "V130";
+
+// The version to announce: the firmware's own (its metadata, 1.3.0 -> V130), else the label in the DSP section's header
+// (Valeton's images: V106), else the one known to work.
+export function updateVersion(sections) {
+  const secs = new Map(sections), app = secs.get(0x62), dsp = secs.get(0x63);
+  const v = /^(\d+)\.(\d+)\.(\d+)/.exec(app ? parseMeta(app)?.version ?? "" : "");
+  if (v) return "V" + v.slice(1).map((x) => Math.min(+x, 9)).join("");
+  const label = dsp ? String.fromCharCode(...dsp.subarray(8, 12)) : "";
+  return /^V\d{3}$/.test(label) ? label : KNOWN_VERSION;
+}
+
+export const versionCheck = (version) => buildSysex(CLASS_CMD, 0, [0x11, 0x69, ...new TextEncoder().encode(version), 0]);
 
 // ------------------------------------------------------------------ framing (gp5_proto.py)
 
@@ -263,33 +295,46 @@ async function sendReliably(link, raw, timeout, what) {
     st = await sendAcked(link, raw, timeout);
     if (st === 0) return attempt;
   }
-  throw new Problem(`The pedal stopped acknowledging at ${what} (${st === null ? "no answer" : "error code " + hex2(st)}).`);
+  const e = new Problem(`The pedal stopped acknowledging at ${what} (${st === null ? "no answer" : "error code " + hex2(st)}).`);
+  e.status = st;
+  throw e;
 }
 
 // Find the pedal (in any mode), returning [name, mode] or [null, null].
 export const status = find;
 
-// Write `sections` ([[type, data]]). say(text) logs; progress(sectionName, done, total).
+// Write `sections` ([[type, data]]). say(text) logs; progress(sectionName, done, total). version: what to announce
+// (updateVersion of the whole image; by default of the sections given).
 // Returns the mode the pedal is in afterwards (null if it did not re-appear).
-export async function flash(ports, sections, say, progress) {
+export async function flash(ports, sections, say, progress, version) {
   const name = await toLoader(ports, say);
   const link = await ports.open(name);
   let started = false;
-  try {
-    if (!(await ask(link, [0x12, 0x30], [0x11, 0x30], Timing.reply))) throw new Problem(`The loader does not answer on ${name}.`);
+  const versions = [...new Set([version || updateVersion(sections), KNOWN_VERSION])], sent = [];
+  const enter = async () => {
+    sent.push(versions.shift());
+    await sendAcked(link, versionCheck(sent[sent.length - 1]), Timing.reply);   // answered 01 even when it helps: ignored
     await sendReliably(link, buildSysex(CLASS_CMD, 0, [0x11, 0x60]), Timing.ack, "the start of the update");
     await sleep(Timing.settle);
+  };
+  try {
+    if (!(await ask(link, [0x12, 0x30], [0x11, 0x30], Timing.reply))) throw new Problem(`The loader does not answer on ${name}.`);
+    await enter();
     for (const [t, data] of sections) {
       const body = buildUpdateStream(data, t).slice(1, -1);       // BEGIN, DATA..., END_SEC
       const total = body.length - 2;
       say(`${NAMES[t]} (0x${hex2(t)}): erasing, then ${data.length} bytes in ${total} packets`);
-      try {
-        await sendReliably(link, body[0][1], Timing.begin, `the erase of the ${NAMES[t]} section`);
-      } catch (e) {
-        if (!started && e instanceof Problem)
-          throw new Problem(e.message + "\nNothing was written. If this happens every time, the audio processor's updater is " +
-                            "stalling (a known fault on at least one unit; see 'Known limits' in GETTING-STARTED.md).");
-        throw e;
+      for (;;) {
+        try {
+          await sendReliably(link, body[0][1], Timing.begin, `the erase of the ${NAMES[t]} section`);
+          break;
+        } catch (e) {
+          if (started || !(e instanceof Problem)) throw e;
+          if (e.status === null) throw new Problem(e.message + "\n" + STALLED);
+          if (!versions.length) throw new Problem(e.message + "\n" + refused(sent));
+        }
+        say(`  refused (nothing was written); trying again as ${versions[0]}`);
+        await enter();
       }
       started = true;
       await sleep(Timing.beginSettle);

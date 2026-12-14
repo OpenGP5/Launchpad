@@ -1,11 +1,11 @@
-// NAM Loader's capture format (github.com/OpenGP5/NAM-Loader); changes go to both.
-// NAM A2 capture bank of the GP-5 capture player (NAM Loader).
+// Copied from OpenGP5's docs/remote/lib/gp5nam.js by scripts/sync-libs.mjs: change it there.
+// NAM A2 capture bank of the GP-5 capture player (github.com/OpenGP5/NAM-Loader).
 // Part 1, the converter: a .nam file -> the pedal's capture file (.a2r), byte for byte what
 //   NAM Loader's tools/a2r_export.py model.nam synth out.a2r
 // writes (same checks, the same made-up calibration signal, the same rounding).
 // Part 2, the pedal: read the bank, write or empty a slot, ask the DSP which capture it holds, over the open
 // firmware's USB protocol (platform/nds32/proto.c: 7E 04 / 05 / 07 / 08). No browser APIs in here: the
-// MIDI connection comes in as a `link` from webmidi.js (or a test stand-in), so Node runs it too.
+// MIDI connection comes in as a `link` from docs/flasher/webmidi.js (or a test stand-in), so Node runs it too.
 
 import { buildSysex, parseSysex, CLASS_CMD } from "./gp5flash.js";
 

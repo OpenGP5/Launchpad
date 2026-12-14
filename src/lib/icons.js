@@ -1,3 +1,4 @@
+// Copied from OpenGP5's docs/remote/lib/icons.js by scripts/sync-libs.mjs: change it there.
 // Icons: Tabler Icons (outline), MIT License, https://tabler.io/icons (copyright Paweł Kuna).
 // icon(name) -> inline SVG markup, drawn in currentColor.
 const P = {

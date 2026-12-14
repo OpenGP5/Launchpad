@@ -1,3 +1,4 @@
+// Copied from OpenGP5's docs/remote/lib/device.js by scripts/sync-libs.mjs: change it there.
 // The connected pedal: what it is running, and the reads and writes Launchpad does over the OpenGP5 platform's
 // USB commands (platform/nds32/main.c: 7E 05 read flash, 7E 07 erase / 7E 08 program the store and data areas).
 import { readPedalMeta, kindOf } from "./fwmeta.js";

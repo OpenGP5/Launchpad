@@ -1,4 +1,4 @@
-// The same code as OpenGP5's web flasher (docs/flasher/test/fakepedal.mjs); changes go to both.
+// Copied from OpenGP5's docs/flasher/test/fakepedal.mjs by scripts/sync-libs.mjs: change it there.
 // A simulated GP-5 (ports + factory loader protocol, as observed on the test unit), for tests and for
 // trying the page without a pedal (index.html?simulate). Same model as tools/test_gp5tool.py's FakePedal.
 import * as F from "./gp5flash.js";
@@ -8,7 +8,9 @@ const check = (cond, msg) => { if (!cond) throw new Error("simulated pedal: " + 
 
 export class FakePedal {
   constructor(mode = F.MODE_STOCK, o = {}) {
-    Object.assign(this, { mode, nakEvery: 0, stallBegin: false, dieAt: 0, stayInLoader: false, mute: false, after: null }, o);
+    Object.assign(this, { mode, nakEvery: 0, stallBegin: false, nakBegin: false, dieAt: 0, stayInLoader: false, mute: false, after: null,
+      wantsVersion: null }, o);          // wantsVersion: the versions it accepts before ENTER (OpenGP5 #17, #20); null: any or none
+    this.checks = []; this.announced = null; this.allowed = !this.wantsVersion;
     this.present = true; this.written = {}; this.ended = false; this.sentCmds = []; this.sent = []; this.cur = null; this.n = 0;
   }
   async names() {
@@ -34,9 +36,14 @@ export class FakePedal {
     }
     if (m.cls === F.CLASS_CMD) {
       if (is(0x12, 0x30)) return [[0x11, 0x30, 1, 1]];
-      if (is(0x11, 0x60)) return [ACK];
+      if (pl[0] === 0x11 && pl[1] === 0x69) {           // 01 from both kinds of loader, also when it helps
+        this.announced = String.fromCharCode(...pl.slice(2).filter((b) => b)); this.checks.push(this.announced);
+        return [NAK];
+      }
+      if (is(0x11, 0x60)) { this.allowed = !this.wantsVersion || this.wantsVersion.includes(this.announced); this.announced = null; return [ACK]; }
       if (pl[0] === 0x11 && pl[1] === 0x61) {
         if (this.stallBegin) return [];
+        if (this.nakBegin || !this.allowed) return [NAK];
         const dv = new DataView(Uint8Array.from(pl).buffer);
         this.cur = { type: pl[2], count: dv.getUint32(6, true), length: dv.getUint32(10, true), buf: [], next: 0 };
         return [ACK];

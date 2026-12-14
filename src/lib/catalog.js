@@ -1,4 +1,4 @@
-// The same code as OpenGP5's web flasher (docs/flasher/catalog.js); changes go to both.
+// Copied from OpenGP5's docs/flasher/catalog.js by scripts/sync-libs.mjs: change it there.
 // The firmware catalog (OpenGP5's catalog/README.md): the listings Launchpad and the web flasher offer, read from
 // catalog.json on OpenGP5's site. Shared by both (Launchpad keeps a synced copy in src/lib). No network here: the
 // caller fetches; this decides what to show and checks what was downloaded.

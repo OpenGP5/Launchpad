@@ -108,7 +108,7 @@ OpenGP5's web flasher.
 | `src/views/` | One module per page |
 | `src/styles.css` | Every colour and size as a token, light and dark |
 | `src/firmware/` | The bundled firmwares and `manifest.json` |
-| `opengp5/` | OpenGP5, a git submodule, used by the tests |
+| `opengp5/` | OpenGP5, a git submodule: the originals of the pedal code in `src/lib` that Launchpad shares with the web flasher and the phone remote (`npm run sync` copies them), and the platform code the tests compile |
 
 ## Licence
 

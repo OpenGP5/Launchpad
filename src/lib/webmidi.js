@@ -1,4 +1,4 @@
-// The same code as OpenGP5's web flasher (docs/flasher/webmidi.js); changes go to both.
+// Copied from OpenGP5's docs/flasher/webmidi.js by scripts/sync-libs.mjs: change it there.
 // The browser's Web MIDI API as the `ports` object gp5flash.js expects: names(), open(name) -> link with
 // send(bytes), recv(timeoutMs) -> message or null, flush(), close(). Needs SysEx permission.
 import { portBase } from "./gp5flash.js";

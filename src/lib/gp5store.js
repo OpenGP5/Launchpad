@@ -1,3 +1,4 @@
+// Copied from OpenGP5's docs/remote/lib/gp5store.js by scripts/sync-libs.mjs: change it there.
 // The OpenGP5 platform store (platform/nds32/gp5_store.c), read and written from the computer, and what the
 // firmwares keep in it. The store is two 4 KB flash sectors at 0x160000 holding a log of records:
 //   [magic 'GP5S' u32][sequence u32][firmware id u32][length u16][CRC-16 u16][data, padded to 4 bytes with FF]

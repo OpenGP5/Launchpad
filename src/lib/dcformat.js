@@ -1,3 +1,4 @@
+// Copied from OpenGP5's docs/remote/lib/dcformat.js by scripts/sync-libs.mjs: change it there.
 // Dreamcatcher's settings as the pedal shows them: sections, names and the value texts, ported from its
 // nds32/controls.c (the same integer maths, so Launchpad shows exactly what the pedal's screen does).
 // Values are Launchpad's 37 (DC.PARAMS: the 36 settings in params.h order, then VOLUME).
