@@ -4,6 +4,7 @@
 // would drop the knob being turned). Dreamcatcher and NAM Loader have their own pages, so this one isn't shown for
 // them.
 import { FLAG, UNIT, readValues, setValue, valueText, formatValue, readPresets, loadPreset, savePreset, renamePreset } from "../lib/params.js";
+import { typeIn } from "../lib/typein.js";
 
 const R = 21, CIRC = 2 * Math.PI * R, SWEEP = 0.75, HOLD_MS = 1500, POLL_MS = 1500;
 const arc = (f) => `${(CIRC * SWEEP * f).toFixed(2)} ${CIRC.toFixed(2)}`;
