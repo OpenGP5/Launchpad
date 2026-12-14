@@ -41,10 +41,36 @@ export function parseTyped(input, texts) {
 }
 
 /**
+ * The same for a setting whose texts only the pedal knows: textAt(i) asks for one step's text. Few steps: all of them.
+ * Many (a rate in 1,451 steps): the texts run up or down, so halving the range finds the nearest in a dozen questions.
+ */
+export async function findTyped(input, count, textAt) {
+  if (count <= 48) { const all = []; for (let i = 0; i < count; i++) all.push(await textAt(i)); return parseTyped(input, all); }
+  let lo = 0, hi = count - 1;
+  const first = await textAt(lo), last = await textAt(hi), n = numberOf(input);
+  if (n === null) { const i = parseTyped(input, [first, last]); return i === null ? null : i ? hi : lo; }   // "off" at an end
+  const num = async (i) => numberOf(await textAt(i));
+  if (numberOf(first) === null) lo++;
+  if (numberOf(last) === null) hi--;
+  let a = await num(lo), b = await num(hi);
+  if (a === null || b === null) return null;
+  const up = b >= a;
+  if (up ? n <= a : n >= a) return lo;
+  if (up ? n >= b : n <= b) return hi;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1, v = await num(mid);
+    if (v === null) return null;
+    if (up ? v <= n : v >= n) { lo = mid; a = v; } else { hi = mid; b = v; }
+  }
+  return Math.abs(b - n) < Math.abs(a - n) ? hi : lo;
+}
+
+/**
  * Lets a knob take a typed value. box: the knob's .dck (with [data-v] and .dck-knob); label: the setting's name;
  * texts(): every step's text, lowest first; current(): the step shown now (0-based); set(i): go to step i.
+ * find(input): when the texts aren't all known here, the step for what was typed (a promise: findTyped).
  */
-export function typeIn(box, { label, texts, current, set, enabled = () => true }) {
+export function typeIn(box, { label, texts, current, set, find = null, enabled = () => true }) {
   const knob = box.querySelector(".dck-knob"), shown = box.querySelector("[data-v]");
   if (!knob || !shown) return;
   shown.classList.add("typeable");
@@ -63,10 +89,18 @@ export function typeIn(box, { label, texts, current, set, enabled = () => true }
     hint.textContent = `${lo} to ${hi}`;
     input.setAttribute("aria-describedby", hint.id);
     shown.hidden = true; shown.after(input, hint); input.focus(); input.select();
-    let done = false;
+    let done = false, looking = false;
     const close = (back) => { if (done) return; done = true; input.remove(); hint.remove(); shown.hidden = false; if (back) knob.focus(); };
-    const commit = (back) => {
-      const i = parseTyped(input.value, all);
+    const commit = async (back) => {
+      if (done || looking) return;
+      let i;
+      if (find) {
+        looking = true; input.readOnly = true;
+        i = await Promise.resolve(find(input.value.trim())).catch(() => null);
+        looking = false; input.readOnly = false;
+        if (!input.isConnected) return;                 // the page moved on meanwhile
+        if (document.activeElement !== input) back = false;
+      } else i = parseTyped(input.value, all);
       if (i === null) {
         if (!back) return close(false);               // left the field: nothing to set
         input.setAttribute("aria-invalid", "true"); hint.textContent = `Not a value. ${lo} to ${hi}`;

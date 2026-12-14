@@ -4,7 +4,7 @@
 // would drop the knob being turned). Dreamcatcher and NAM Loader have their own pages, so this one isn't shown for
 // them.
 import { FLAG, UNIT, readValues, setValue, valueText, formatValue, readPresets, loadPreset, savePreset, renamePreset } from "../lib/params.js";
-import { typeIn } from "../lib/typein.js";
+import { typeIn, findTyped } from "../lib/typein.js";
 
 const R = 21, CIRC = 2 * Math.PI * R, SWEEP = 0.75, HOLD_MS = 1500, POLL_MS = 1500;
 const arc = (f) => `${(CIRC * SWEEP * f).toFixed(2)} ${CIRC.toFixed(2)}`;
@@ -115,7 +115,8 @@ function showError(msg) {
 async function fetchTexts(ds) {
   const want = [];
   for (const d of ds.filter((x) => shown(x) && x.unit === UNIT.CUSTOM && !x.choices && L.vals)) {
-    const vs = stepped(d) ? Array.from({ length: d.max - d.min + 1 }, (_, i) => d.min + i) : [L.vals[d.id]];   // a row of buttons: every value's text
+    const vs = stepped(d) ? Array.from({ length: d.max - d.min + 1 }, (_, i) => d.min + i)     // a row of buttons: every value's text
+      : [...new Set([L.vals[d.id], d.min, d.max])];                                           // a knob: its value's, and its range's
     for (const v of vs) if (!L.texts.has(`${d.id}:${v}`)) want.push([d, v]);
   }
   if (!want.length) return false;
@@ -220,5 +221,11 @@ function wire(root, box) {
   });
   knob.addEventListener("dblclick", () => set(d, d.def));
   typeIn(box, { label: d.name, texts: () => Array.from({ length: d.max - d.min + 1 }, (_, x) => text(d, d.min + x)),
-    current: () => (L.vals?.[d.id] ?? d.min) - d.min, set: (x) => set(d, d.min + x), enabled: () => !!L.vals });
+    current: () => (L.vals?.[d.id] ?? d.min) - d.min, set: (x) => set(d, d.min + x), enabled: () => !!L.vals,
+    // the firmware words this one's values: ask it
+    find: d.unit !== UNIT.CUSTOM ? null : (typed) => L.ctx.linkQuiet((link) => findTyped(typed, d.max - d.min + 1, async (i) => {
+      const key = `${d.id}:${d.min + i}`;
+      if (!L.texts.has(key)) L.texts.set(key, (await valueText(link, d.id, d.min + i)) ?? "");
+      return L.texts.get(key);
+    })) });
 }

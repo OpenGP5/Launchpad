@@ -43,3 +43,16 @@ test("every Dreamcatcher knob takes its own shown value back", () => {
     }
   }
 });
+
+test("a setting only the pedal can word: found in few questions", async () => {
+  const { findTyped } = await import("../src/lib/typein.js");
+  let asked = 0;
+  const rate = (i) => { asked++; return Promise.resolve(`${((50 + i) / 100).toFixed(2)} Hz`); };          // Tremolo's Rate
+  const at = async (s) => 50 + await findTyped(s, 1451, rate);
+  assert.equal(await at("8"), 800); assert.ok(asked < 20, `${asked} questions`);
+  assert.equal(await at("2.5 Hz"), 250); assert.equal(await at("0.1"), 50); assert.equal(await at("99"), 1500); assert.equal(await at("5,00"), 500);
+  assert.equal(await findTyped("fast", 1451, rate), null);
+  const down = (i) => Promise.resolve(i === 0 ? "Off" : `${2000 - i} ms`);                                 // runs down, "Off" first
+  assert.equal(await findTyped("off", 1000, down), 0); assert.equal(await findTyped("1.5s", 1000, down), 500);
+  assert.equal(await findTyped("1/8", 3, (i) => Promise.resolve(["1/4", "1/8", "1/16"][i])), 1);           // few: all asked
+});
