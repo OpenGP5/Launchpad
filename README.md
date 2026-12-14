@@ -3,7 +3,7 @@
 <p align="center"><b>The desktop app for the Valeton GP-5: flash firmware, load captures and IRs, edit presets live, and back everything up.</b></p>
 
 <p align="center">
-  <a href="https://github.com/OpenGP5/Launchpad/releases/latest"><img alt="Version 0.6.0" src="https://img.shields.io/badge/version-0.6.0-3cc0c1?style=flat-square"></a>
+  <a href="https://github.com/OpenGP5/Launchpad/releases/latest"><img alt="Version 0.6.1" src="https://img.shields.io/badge/version-0.6.1-3cc0c1?style=flat-square"></a>
   <img alt="macOS, Windows and Linux" src="https://img.shields.io/badge/runs%20on-macOS%20%7C%20Windows%20%7C%20Linux-5b6b7b?style=flat-square">
   <a href="LICENSE"><img alt="Licence: MIT" src="https://img.shields.io/badge/licence-MIT-3ee8b5?style=flat-square"></a>
 </p>
@@ -56,7 +56,7 @@ Get the file for your computer from [Releases](https://github.com/OpenGP5/Launch
 |---|---|
 | macOS, Apple silicon | `OpenGP5 Launchpad-…-arm64.dmg` |
 | macOS, Intel | `OpenGP5 Launchpad-….dmg` |
-| Windows | `OpenGP5 Launchpad Setup … x64.exe` (installer), or `…-win.zip` (x64) / `…-arm64-win.zip` (ARM64) |
+| Windows | `OpenGP5 Launchpad Setup … x64.exe` (installer), `OpenGP5 Launchpad Windows portable … x64.exe` (runs without installing), or `…-win.zip` (x64) / `…-arm64-win.zip` (ARM64) |
 | Linux | `.AppImage` or `.deb`: `x86_64` / `amd64` for most PCs, `arm64` for ARM |
 
 Launchpad isn't signed, so the system warns you the first time you open it:
@@ -90,6 +90,7 @@ npm start                       # run it
 npm test                        # the tests, on a simulated pedal
 npm run dist:mac                # or dist:win, dist:linux: unsigned packages in dist/
 node scripts/check-dist.mjs     # checks the packages before a release
+node scripts/release-files.mjs  # copies a release's files to dist/release with their checksums; fails if one is missing
 ```
 
 Without a pedal, `LAUNCHPAD_SIM=dreamcatcher npm start` runs it against a simulated one (also `nam`, `tuner`,
@@ -104,6 +105,7 @@ OpenGP5's web flasher.
 |---|---|
 | `main.js`, `services.js`, `preload.js` | The window; MIDI permission, file dialogs, the update check, bundled files; the bridge between them |
 | `valeton.cjs` | Downloading Valeton's firmware |
+| `updatefile.cjs` | Which file of a release the update button downloads |
 | `src/lib/` | Flashing and USB-MIDI (`gp5flash.js`, `webmidi.js`), NAM captures (`gp5nam.js`, `namfiles.js`), the platform's settings and files (`gp5store.js`, `gp5files.js`, tested against OpenGP5's C), backups, mods, Valeton's preset protocol and a simulated pedal |
 | `src/views/` | One module per page |
 | `src/styles.css` | Every colour and size as a token, light and dark |
