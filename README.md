@@ -89,8 +89,7 @@ npm install
 npm start                       # run it
 npm test                        # the tests, on a simulated pedal
 npm run dist:mac                # or dist:win, dist:linux: unsigned packages in dist/
-node scripts/check-dist.mjs     # checks the packages before a release
-node scripts/release-files.mjs  # copies a release's files to dist/release with their checksums; fails if one is missing
+npm run dist:release            # all of them, checked, into dist/release with checksums; fails if one is missing
 ```
 
 Without a pedal, `LAUNCHPAD_SIM=dreamcatcher npm start` runs it against a simulated one (also `nam`, `tuner`,

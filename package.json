@@ -11,9 +11,10 @@
     "icon": "electron scripts/icon.cjs",
     "test": "node --test test/*.test.mjs",
     "sync": "node scripts/sync-libs.mjs",
-    "dist:mac": "electron-builder --mac",
+    "dist:mac": "electron-builder --mac --arm64 --x64",
     "dist:win": "electron-builder --win",
-    "dist:linux": "electron-builder --linux"
+    "dist:linux": "electron-builder --linux",
+    "dist:release": "npm run dist:mac && npm run dist:win && npm run dist:linux && node scripts/check-dist.mjs && node scripts/release-files.mjs"
   },
   "build": {
     "appId": "io.github.opengp5.launchpad",
