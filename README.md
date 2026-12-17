@@ -112,7 +112,7 @@ code.
 ## Licence
 
 MIT (`LICENSE`). Fonts: Atkinson Hyperlegible Next and Mono, and Rajdhani Bold (SIL Open Font License, `src/fonts/`).
-Pixel fonts: petabyt's 5x7 font (MIT, notice in `src/views/pixelfont.js`) and Tamzen 8x15 bold (Tamzen licence, notice
+Pixel fonts: petabyt's 5x7 font (MIT, notice in `src/views/pixelfont.js`) and Tamzen 8x16 bold (Tamzen licence, notice
 in `src/views/tamzen.js`). Icons: Tabler (MIT).
 
 Not affiliated with or endorsed by Valeton. "Valeton" and "GP-5" are Valeton's trademarks.

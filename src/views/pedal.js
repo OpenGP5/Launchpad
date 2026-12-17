@@ -105,7 +105,7 @@ function stockScreen({ n, name }, u = 0) {
     </svg></g>`;
 }
 
-// update mode (the factory loader): a red warning sign and three lines in Tamzen 8x15 bold on black
+// update mode (the factory loader): a red warning sign and three lines in Tamzen 8x16 bold on black
 function loaderScreen() {
   const lines = ["When updating", "Please don't", "shut down!"];
   return `<svg viewBox="0 0 160 80" preserveAspectRatio="none" style="width:100%;height:100%;display:block" aria-label="When updating, please don't shut down">
