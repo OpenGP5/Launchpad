@@ -131,8 +131,8 @@ function namPresetScreen(n) {
 }
 
 // what the pedal's own screen shows, roughly (HTML on top of the drawing)
-function screen(ctx) {
-  const { state, esc } = ctx, p = state.pedal, fw = p?.firmware?.kind;
+function screen(ctx, p = shownPedal(ctx.state)) {
+  const { state, esc } = ctx, fw = p?.firmware?.kind;
   if (!p) return "";
   if (p.mode === MODE_LOADER) return loaderScreen();
   if (p.mode === MODE_STOCK) return "";                    // drawn inside the pedal (stockScreen)
@@ -158,8 +158,14 @@ function screen(ctx) {
   return `<div class="scr-head" style="color:#9fe6c8"><span>OPENGP5</span></div><div class="scr-name" style="font-size:11cqw">${esc(p.firmware.title)}</div>`;
 }
 
+// The pedal as the panel draws it. While Launchpad flashes, the pedal is in update mode or on its way there,
+// whatever it reported before the flash: the panel shows update mode.
+function shownPedal(state) {
+  return state.flashing ? { ...(state.pedal || { name: "GP-5" }), mode: MODE_LOADER, firmware: null } : state.pedal;
+}
+
 function stockShown(state) {
-  if (state.pedal?.mode !== MODE_STOCK) return null;
+  if (shownPedal(state)?.mode !== MODE_STOCK) return null;
   const st = state.stock, cur = st?.list?.[st.current];
   return cur ? { n: st.current, name: cur.name } : { n: 0, name: "" };
 }
@@ -182,7 +188,7 @@ export function setKnob(root, v) {
 const WORLD = { nam: "w-nam", dreamcatcher: "w-dream", tuner: "w-mods", opengp5: "w-mods" };
 
 export function pedalPanel(ctx) {
-  const { state, esc } = ctx, p = state.pedal;
+  const { state, esc } = ctx, p = shownPedal(state);
   const fw = p?.firmware?.kind;
   const led = !p ? LED.off : p.mode === MODE_STOCK ? LED.stock : p.mode === MODE_OPEN ? (LED[fw] || LED.opengp5) : LED.off;
   const world = !p ? "" : p.mode === MODE_STOCK ? "w-stock" : p.mode === MODE_OPEN ? (WORLD[fw] || "w-mods") : "w-flash";
@@ -203,7 +209,7 @@ export function pedalPanel(ctx) {
   return `<div class="${world}" style="display:contents">
     <div class="panel-head"><h3>${p ? "Your pedal" : "No pedal"}</h3>${state.sim ? '<span class="pill">simulated</span>' : ""}</div>
     <div class="panel-body">
-      <div class="pedal ${p ? "" : "off"}">${pedalSvg(led, { knob: state.knob ?? null, stock: stockShown(state) })}${p?.mode === MODE_STOCK ? "" : `<div class="screen">${screen(ctx)}</div>`}</div>
+      <div class="pedal ${p ? "" : "off"}">${pedalSvg(led, { knob: state.knob ?? null, stock: stockShown(state) })}${p?.mode === MODE_STOCK ? "" : `<div class="screen">${screen(ctx, p)}</div>`}</div>
       ${p && state.usb ? `<label class="check panel-check"><input type="checkbox" id="usb-direct" ${state.usb.direct ? "checked" : ""}><span>Pedal sound while the computer plays<small>Turn off when your DAW monitors the pedal, so you don't hear it twice. Back on at restart.</small></span></label>` : ""}
       ${p ? `<dl class="facts">${facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd class="${/^[\d /]+$/.test(v) ? "mono" : ""}">${esc(v)}</dd>`).join("")}</dl>
         ${state.view === "home" ? "" : `<div class="panel-actions"><button class="btn small" data-go="backups">Back up</button><button class="btn small" data-go="flash">Flash</button></div>`}`

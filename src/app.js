@@ -190,10 +190,10 @@ const ctx = {
   // the link; nothing else touches the pedal until it's done.
   async withPorts(label, fn) {
     if (state.busy) throw new Error("Launchpad is busy with something else. Try again in a moment.");
-    state.busy = label; render();
+    state.busy = label; state.flashing = true; render();
     try { return await locked(async () => { await dropLink(); render(); return fn(state.ports); }); }
     catch (e) { remember(`${label}: ${e.message}`); throw e; }
-    finally { state.busy = null; state.pedal = null; render(); poll(); }
+    finally { state.busy = null; state.flashing = false; state.pedal = null; render(); poll(); }
   },
   // platform 0.4+: the tones are files (and maybe some still the old way, to move); before: fixed slots
   filesMode: () => atLeast(state.pedal?.firmware?.platform, "0.4.0"),
