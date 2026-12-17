@@ -2,7 +2,8 @@
 // the capture playing; Dreamcatcher: the preset; stock: Valeton's own screen; update mode), its volume knob where
 // the pedal reports it, and the facts about it.
 import { MODE_OPEN, MODE_STOCK, MODE_LOADER } from "../lib/device.js";
-import { pixelPath, pixelWidth } from "./pixelfont.js";
+import { pixelPath } from "./pixelfont.js";
+import { tamzenPath, tamzenWidth } from "./tamzen.js";
 
 // LED ring colour per firmware; Valeton's own is the blue of the real pedal.
 const LED = { nam: "#ffc72c", dreamcatcher: "#b07cff", tuner: "#7fe0b8", opengp5: "#7fe0b8", stock: "#1f9bff", off: "off" };
@@ -104,14 +105,14 @@ function stockScreen({ n, name }, u = 0) {
     </svg></g>`;
 }
 
-// update mode (the factory loader): a red warning sign and three lines in a bold pixel font on black
+// update mode (the factory loader): a red warning sign and three lines in Tamzen 8x15 bold on black
 function loaderScreen() {
-  const lines = ["When updating", "Please don't", "shut down!"], px = [1.09, 1.6];
+  const lines = ["When updating", "Please don't", "shut down!"];
   return `<svg viewBox="0 0 160 80" preserveAspectRatio="none" style="width:100%;height:100%;display:block" aria-label="When updating, please don't shut down">
     <rect width="160" height="80" fill="#000"/>
-    <path d="M25.6,31.2L41.6,59L9.6,59Z" fill="none" stroke="#e0634a" stroke-width="3.2" stroke-linejoin="round"/>
-    <rect x="24.2" y="39" width="2.8" height="11" rx="1.3" fill="#e0634a"/><circle cx="25.6" cy="54.2" r="1.7" fill="#e0634a"/>
-    <path d="${lines.map((t, i) => pixelPath(t, 94 - pixelWidth(t, { bold: true }) * px[0] / 2, 20 + i * 15.5, px, { bold: true, descend: true })).join("")}" fill="#eeefe9"/></svg>`;
+    <path d="M24.5,31.2L41.8,60.4L7.2,60.4Z" fill="none" stroke="#e0634a" stroke-width="3.2" stroke-linejoin="round"/>
+    <rect x="23.1" y="40" width="2.8" height="11" rx="1.3" fill="#e0634a"/><circle cx="24.5" cy="55.4" r="1.7" fill="#e0634a"/>
+    <path d="${lines.map((t, i) => tamzenPath(t, Math.round(97 - tamzenWidth(t) / 2), 16 + i * 17)).join("")}" fill="#eeefe9"/></svg>`;
 }
 
 // NAM Loader 1.7's PRESET page, in the pedal's 160 x 80 pixels: the four tabs, the preset's name large, the capture
