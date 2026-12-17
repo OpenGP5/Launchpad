@@ -88,28 +88,27 @@ export function pedalSvg(led, { knob: kv = null, stock = null } = {}) {
 
 // Valeton's screen as the stock firmware draws it, in the pedal's own 160 x 80 pixels (measured from photos of the
 // screen): the preset number on the blue panel, the Bluetooth symbol top right, the name below it in two lines of
-// five characters (as the pedal splits it) in a pixel font. Digits: Launchpad's font; its zero has a slash, so a
-// narrowed O stands in for it.
+// five characters (as the pedal splits it) in a pixel font. Digits: Rajdhani Bold (SIL OFL, fonts/OFL-Rajdhani.txt).
 const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 function stockScreen({ n, name }, u = 0) {
   const num = String(n ?? 0).padStart(2, "0"), nm = String(name ?? "");
-  const digit = (d, x) => `<text x="${x}" y="68.8" textLength="38" lengthAdjust="spacingAndGlyphs" style="font:800 81px var(--font-ui),Helvetica,Arial,sans-serif;fill:#e8f2fd">${d === "0" ? "O" : d}</text>`;
+  const digit = (d, x) => `<text x="${x}" y="68.8" text-anchor="middle" style="font:700 85px Rajdhani,var(--font-ui),sans-serif;fill:#e8f2fd">${d}</text>`;
   return `<clipPath id="lp-scr-${u}"><rect x="176" y="495" width="294" height="149" rx="7"/></clipPath>
     <g clip-path="url(#lp-scr-${u})"><svg x="176" y="495" width="294" height="149" viewBox="0 0 160 80" preserveAspectRatio="none">
       <rect width="160" height="80" fill="#051023"/><rect width="93" height="80" fill="#3d7cf7"/>
       <rect x="95" width="65" height="32.5" fill="#264c92"/><rect x="95" y="34" width="65" height="46" fill="#16223b"/>
-      ${digit(num[0], 2.5)}${digit(num[1], 49.7)}
+      ${digit(num[0], 21.5)}${digit(num[1], 68.6)}
       <g transform="translate(106.4 7.1) scale(0.549 0.533) translate(-372.2 -509.5)"><g fill="none" stroke="#e8f2fd" stroke-width="5" stroke-linecap="round"><path d="M379,512C375,520 374.667,528.333 378,537M392,519C390.667,523 390.667,526.667 392,530M429,519C430.333,523 430.333,526.667 429,530M443,512C447,520 447.333,528.333 444,537"/></g>
         <circle cx="410" cy="525" r="2.8" fill="#e8f2fd"/></g>
       <path d="${pixelPath(nm.slice(0, 5), 98, 38.5, 2, { descend: true })}${pixelPath(nm.slice(5, 10), 98, 59, 2, { descend: true })}" fill="#eef3fb"/>
     </svg></g>`;
 }
 
-// update mode (the factory loader): a red warning sign and three lines in a bold pixel font on dark blue
+// update mode (the factory loader): a red warning sign and three lines in a bold pixel font on black
 function loaderScreen() {
   const lines = ["When updating", "Please don't", "shut down!"], px = [1.09, 1.6];
   return `<svg viewBox="0 0 160 80" preserveAspectRatio="none" style="width:100%;height:100%;display:block" aria-label="When updating, please don't shut down">
-    <rect width="160" height="80" fill="#1c2d62"/>
+    <rect width="160" height="80" fill="#000"/>
     <path d="M25.6,31.2L41.6,59L9.6,59Z" fill="none" stroke="#e0634a" stroke-width="3.2" stroke-linejoin="round"/>
     <rect x="24.2" y="39" width="2.8" height="11" rx="1.3" fill="#e0634a"/><circle cx="25.6" cy="54.2" r="1.7" fill="#e0634a"/>
     <path d="${lines.map((t, i) => pixelPath(t, 94 - pixelWidth(t, { bold: true }) * px[0] / 2, 20 + i * 15.5, px, { bold: true, descend: true })).join("")}" fill="#eeefe9"/></svg>`;

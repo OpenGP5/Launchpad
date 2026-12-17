@@ -111,7 +111,7 @@ code.
 
 ## Licence
 
-MIT (`LICENSE`). Fonts: Atkinson Hyperlegible Next and Mono (SIL Open Font License, `src/fonts/`). Icons: Tabler
-(MIT).
+MIT (`LICENSE`). Fonts: Atkinson Hyperlegible Next and Mono, and Rajdhani Bold (SIL Open Font License, `src/fonts/`).
+Pixel font: petabyt's 5x7 font (MIT, notice in `src/views/pixelfont.js`). Icons: Tabler (MIT).
 
 Not affiliated with or endorsed by Valeton. "Valeton" and "GP-5" are Valeton's trademarks.
