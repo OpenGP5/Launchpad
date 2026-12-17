@@ -2,6 +2,7 @@
 // the capture playing; Dreamcatcher: the preset; stock: Valeton's own screen; update mode), its volume knob where
 // the pedal reports it, and the facts about it.
 import { MODE_OPEN, MODE_STOCK, MODE_LOADER } from "../lib/device.js";
+import { pixelPath, pixelWidth } from "./pixelfont.js";
 
 // LED ring colour per firmware; Valeton's own is the blue of the real pedal.
 const LED = { nam: "#ffc72c", dreamcatcher: "#b07cff", tuner: "#7fe0b8", opengp5: "#7fe0b8", stock: "#1f9bff", off: "off" };
@@ -85,33 +86,61 @@ export function pedalSvg(led, { knob: kv = null, stock = null } = {}) {
   </g></svg>`;
 }
 
-// Valeton's screen as the stock firmware draws it: the preset number big on the blue panel, the Bluetooth status
-// symbol top right, the name below it in two lines of five (as the pedal splits it).
+// Valeton's screen as the stock firmware draws it, in the pedal's own 160 x 80 pixels (measured from photos of the
+// screen): the preset number on the blue panel, the Bluetooth symbol top right, the name below it in two lines of
+// five characters (as the pedal splits it) in a pixel font. Digits: Launchpad's font; its zero has a slash, so a
+// narrowed O stands in for it.
+const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 function stockScreen({ n, name }, u = 0) {
-  const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   const num = String(n ?? 0).padStart(2, "0"), nm = String(name ?? "");
-  const line = (t, y) => t ? `<text x="356" y="${y}" textLength="${(22.1 * t.length - 7).toFixed(1)}" lengthAdjust="spacingAndGlyphs" style="font:600 31px Helvetica,Arial,sans-serif;fill:#e8fbff">${esc(t)}</text>` : "";
+  const digit = (d, x) => `<text x="${x}" y="68.8" textLength="38" lengthAdjust="spacingAndGlyphs" style="font:800 81px var(--font-ui),Helvetica,Arial,sans-serif;fill:#e8f2fd">${d === "0" ? "O" : d}</text>`;
   return `<clipPath id="lp-scr-${u}"><rect x="176" y="495" width="294" height="149" rx="7"/></clipPath>
-    <g clip-path="url(#lp-scr-${u})"><rect x="176" y="495" width="294" height="149" fill="#001326"/>
-      <rect x="176" y="495" width="171" height="149" fill="#008de0"/><rect x="350" y="495" width="120" height="60" fill="#005d99"/>
-      <path d="M348.5,495L348.5,644M350,557L470,557" stroke="#002e58" stroke-width="3"/></g>
-    ${[...num].map((d, i) => `<text x="${218 + 86 * i}" y="619" text-anchor="middle" style="font:700 138px 'Helvetica Neue',Helvetica,Arial,sans-serif;fill:#e0ffff">${d}</text>`).join("")}
-    <g fill="none" stroke="#dcffff" stroke-width="5" stroke-linecap="round"><path d="M379,512C375,520 374.667,528.333 378,537M392,519C390.667,523 390.667,526.667 392,530M429,519C430.333,523 430.333,526.667 429,530M443,512C447,520 447.333,528.333 444,537"/></g>
-    <circle cx="410" cy="525" r="2.8" fill="#dcffff"/>
-    ${line(nm.slice(0, 5), 596)}${line(nm.slice(5, 10), 633)}`;
+    <g clip-path="url(#lp-scr-${u})"><svg x="176" y="495" width="294" height="149" viewBox="0 0 160 80" preserveAspectRatio="none">
+      <rect width="160" height="80" fill="#051023"/><rect width="93" height="80" fill="#3d7cf7"/>
+      <rect x="95" width="65" height="32.5" fill="#264c92"/><rect x="95" y="34" width="65" height="46" fill="#16223b"/>
+      ${digit(num[0], 2.5)}${digit(num[1], 49.7)}
+      <g transform="translate(106.4 7.1) scale(0.549 0.533) translate(-372.2 -509.5)"><g fill="none" stroke="#e8f2fd" stroke-width="5" stroke-linecap="round"><path d="M379,512C375,520 374.667,528.333 378,537M392,519C390.667,523 390.667,526.667 392,530M429,519C430.333,523 430.333,526.667 429,530M443,512C447,520 447.333,528.333 444,537"/></g>
+        <circle cx="410" cy="525" r="2.8" fill="#e8f2fd"/></g>
+      <path d="${pixelPath(nm.slice(0, 5), 98, 38.5, 2, { descend: true })}${pixelPath(nm.slice(5, 10), 98, 59, 2, { descend: true })}" fill="#eef3fb"/>
+    </svg></g>`;
+}
+
+// update mode (the factory loader): a red warning sign and three lines in a bold pixel font on dark blue
+function loaderScreen() {
+  const lines = ["When updating", "Please don't", "shut down!"], px = [1.09, 1.6];
+  return `<svg viewBox="0 0 160 80" preserveAspectRatio="none" style="width:100%;height:100%;display:block" aria-label="When updating, please don't shut down">
+    <rect width="160" height="80" fill="#1c2d62"/>
+    <path d="M25.6,31.2L41.6,59L9.6,59Z" fill="none" stroke="#e0634a" stroke-width="3.2" stroke-linejoin="round"/>
+    <rect x="24.2" y="39" width="2.8" height="11" rx="1.3" fill="#e0634a"/><circle cx="25.6" cy="54.2" r="1.7" fill="#e0634a"/>
+    <path d="${lines.map((t, i) => pixelPath(t, 94 - pixelWidth(t, { bold: true }) * px[0] / 2, 20 + i * 15.5, px, { bold: true, descend: true })).join("")}" fill="#eeefe9"/></svg>`;
+}
+
+// NAM Loader 1.7's PRESET page, in the pedal's 160 x 80 pixels: the four tabs, the preset's name large, the capture
+// and the IR below it (positions and colours from its firmware.c). Grey: the preset is off, or nothing is chosen.
+const NAM_TABS = [["PRESET", 6], ["NAM", 60.5], ["IR", 98], ["TONE", 122.5]];
+function namPresetScreen(n) {
+  const pr = n.presets, k = pr.current, c = pr.contents?.[k] || {}, on = c.on !== false;
+  const cap = c.slot >= 0 ? n.bank[c.slot]?.name : null, ir = c.ir >= 0 ? n.cabs?.[c.ir]?.name : null;
+  const INK = "#f4f2ec", GHOST = "#4e4c48", DIM = "#908e86";
+  const t = (x, y, size, fill, s) => `<text x="${x}" y="${y}" style="font:600 ${size}px var(--font-ui),sans-serif;fill:${fill}">${esc(s)}</text>`;
+  return `<svg viewBox="0 0 160 80" style="width:100%;height:100%;display:block" aria-label="NAM Loader's PRESET page">
+    <rect width="160" height="80" fill="#0c0b08"/><rect x="3" width="48" height="15" rx="1" fill="#ffc72c"/>
+    ${NAM_TABS.map(([l, x], i) => t(x, 12, 12, i ? DIM : "#1c1604", l)).join("")}
+    ${t(6, 45, 36, on ? INK : GHOST, pr.names?.[k] || `Preset ${k + 1}`)}
+    ${t(6, 60, 12, on && cap ? INK : GHOST, cap || "no capture")}${t(6, 74, 12, on && ir ? INK : GHOST, ir || "no IR")}</svg>`;
 }
 
 // what the pedal's own screen shows, roughly (HTML on top of the drawing)
 function screen(ctx) {
   const { state, esc } = ctx, p = state.pedal, fw = p?.firmware?.kind;
   if (!p) return "";
-  if (p.mode === MODE_LOADER) return `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:3cqw;text-align:center">
-      <svg viewBox="0 0 24 24" style="width:18cqw;height:18cqw" aria-hidden="true"><path d="M12 3 2 21h20L12 3z" fill="#e5484d"/><rect x="11" y="9" width="2" height="6" rx="1" fill="#fff"/><circle cx="12" cy="17.6" r="1.1" fill="#fff"/></svg>
-      <div style="font:600 6.5cqw/1.25 var(--font-ui);color:#f4f2ec">When updating<br>Please don't shut down!</div></div>`;
+  if (p.mode === MODE_LOADER) return loaderScreen();
   if (p.mode === MODE_STOCK) return "";                    // drawn inside the pedal (stockScreen)
   if (p.mode !== MODE_OPEN) return "";
   if (!fw) return `<div class="scr-head" style="color:#9aa"><span>OPENGP5</span></div>`;
   if (fw === "nam") {
+    const [va, vb] = String(p.firmware?.version || "0").split(".").map(Number);
+    if (state.nam?.layout?.presetsFirst && state.nam.presets?.current >= 0 && (va > 1 || vb >= 7)) return namPresetScreen(state.nam);
     const n = state.nam, i = n ? n.bank.findIndex((s) => s && s.crc === n.playing) : -1;
     const pr = n?.presets, pf = n?.layout?.presetsFirst && pr?.current >= 0;    // 1.6: always a preset, maybe no capture
     const name = i >= 0 ? n.bank[i].name : pf ? "no capture" : n ? "built-in" : "";
