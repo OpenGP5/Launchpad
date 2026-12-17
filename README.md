@@ -3,7 +3,7 @@
 <p align="center"><b>Desktop app for the Valeton GP-5: flashing, captures and IRs, presets, and backups.</b></p>
 
 <p align="center">
-  <a href="https://github.com/OpenGP5/Launchpad/releases/latest"><img alt="Version 0.6.1" src="https://img.shields.io/badge/version-0.6.1-3cc0c1?style=flat-square"></a>
+  <a href="https://github.com/OpenGP5/Launchpad/releases/latest"><img alt="Version 0.6.2" src="https://img.shields.io/badge/version-0.6.2-3cc0c1?style=flat-square"></a>
   <img alt="macOS, Windows and Linux" src="https://img.shields.io/badge/runs%20on-macOS%20%7C%20Windows%20%7C%20Linux-5b6b7b?style=flat-square">
   <a href="LICENSE"><img alt="Licence: MIT" src="https://img.shields.io/badge/licence-MIT-3ee8b5?style=flat-square"></a>
 </p>
