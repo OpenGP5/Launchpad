@@ -55,15 +55,15 @@ export function pedalSvg(led, { knob: kv = null, stock = null } = {}) {
       <linearGradient id="lp-chrome-v-${u}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4f6f7"/><stop offset="0.45" stop-color="#a9b1b6"/><stop offset="0.55" stop-color="#d9dee1"/><stop offset="1" stop-color="#7d868c"/></linearGradient>
       <linearGradient id="lp-chrome-${u}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f7f8f9"/><stop offset="0.5" stop-color="#b5bcc1"/><stop offset="1" stop-color="#eef1f2"/></linearGradient>
       <radialGradient id="lp-knob-top-${u}" cx="0.35" cy="0.3" r="0.9"><stop offset="0" stop-color="#fff" stop-opacity="0.05"/><stop offset="1" stop-color="#000" stop-opacity="0.12"/></radialGradient>
-      <radialGradient id="lp-button-${u}" cx="0.4" cy="0.35" r="0.75"><stop offset="0" stop-color="#6a6261"/><stop offset="1" stop-color="#352f30"/></radialGradient>
+      <radialGradient id="lp-button-${u}" cx="0.4" cy="0.35" r="0.75"><stop offset="0" stop-color="#f4f6f7"/><stop offset="0.6" stop-color="#c3c9cd"/><stop offset="1" stop-color="#8e979c"/></radialGradient>
       <radialGradient id="lp-ring-${u}" cx="0.5" cy="0.5" r="0.5"><stop offset="0.74" stop-color="${on ? led : "#9aa3a9"}" stop-opacity="${on ? 0.25 : 0.08}"/><stop offset="0.88" stop-color="${on ? led : "#c9d0d4"}" stop-opacity="${on ? 0.95 : 0.3}"/><stop offset="1" stop-color="${on ? led : "#9aa3a9"}" stop-opacity="${on ? 0.55 : 0.18}"/></radialGradient>
       <filter id="lp-blur-${u}" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="6"/></filter>
       <filter id="lp-glow-${u}" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="10"/></filter>
     </defs><g transform="translate(-56.25 -39.815)">
     ${jack("translate(88 642)", u)}${jack("matrix(-1 0 0 1 556 472)", u)}
-    <path d="M154,46L487,46C530,46 556,77 556,123L557,1112C557,1165 537,1194 502,1194L146,1194C109,1194 88,1164 88,1112L88,124C88,77 114,46 154,46Z" fill="url(#lp-body-${u})" stroke="#2c3036" stroke-width="3"/>
-    <path d="M154,46L487,46C530,46 556,77 556,123L557,1112C557,1165 537,1194 502,1194L146,1194C109,1194 88,1164 88,1112L88,124C88,77 114,46 154,46Z" fill="url(#lp-sheen-${u})"/>
-    <path d="M156,50L485,50C525,50 551,79 551,123" fill="none" stroke="#fff" stroke-opacity="0.12" stroke-width="2"/>
+    <path d="M152,46L492,46A64,64 0 0 1 556,110L556,1130A64,64 0 0 1 492,1194L152,1194A64,64 0 0 1 88,1130L88,110A64,64 0 0 1 152,46Z" fill="url(#lp-body-${u})" stroke="#2c3036" stroke-width="3"/>
+    <path d="M152,46L492,46A64,64 0 0 1 556,110L556,1130A64,64 0 0 1 492,1194L152,1194A64,64 0 0 1 88,1130L88,110A64,64 0 0 1 152,46Z" fill="url(#lp-sheen-${u})"/>
+    <path d="M152,50L492,50A60,60 0 0 1 552,110" fill="none" stroke="#fff" stroke-opacity="0.12" stroke-width="2"/>
     <text x="290" y="94" style="${T};font-size:28px">USB</text><text x="244" y="125" style="${T};font-size:27px">9V</text>
     <g fill="none" stroke="#dfe3e6" stroke-width="2.5" stroke-linecap="round"><circle cx="312" cy="115" r="10"/><path d="M307,115L317,115M312,110L312,120M322,115L335,115M353,106C351.148,104.699 348.939,104 346.675,104C340.641,104 335.675,108.966 335.675,115C335.675,121.034 340.641,126 346.675,126C348.939,126 351.148,125.301 353,124M347,115L370,115"/><circle cx="380" cy="115" r="10"/><path d="M375,115L385,115"/></g>
     <circle cx="347" cy="115" r="3" fill="#dfe3e6"/>
@@ -83,7 +83,7 @@ export function pedalSvg(led, { knob: kv = null, stock = null } = {}) {
     <circle cx="320" cy="979" r="113" fill="url(#lp-chrome-${u})" stroke="#6f777d" stroke-width="2"/>
     ${[45, 135, 225, 315].map((a) => `<rect x="-11" y="-112" width="22" height="34" rx="2" fill="#3a3f45" transform="translate(320 979) rotate(${a})"/>`).join("")}
     <circle cx="320" cy="979" r="80" fill="url(#lp-chrome-${u})" stroke="#8a9298" stroke-width="2"/>
-    <circle cx="320" cy="979" r="62" fill="url(#lp-button-${u})" stroke="#e9edef" stroke-width="4"/>
+    <circle cx="320" cy="979" r="62" fill="url(#lp-button-${u})" stroke="#6f777d" stroke-width="2"/>
   </g></svg>`;
 }
 
