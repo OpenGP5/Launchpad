@@ -97,7 +97,7 @@ function stockScreen({ n, name }, u = 0) {
     <g clip-path="url(#lp-scr-${u})"><svg x="176" y="495" width="294" height="149" viewBox="0 0 160 80" preserveAspectRatio="none">
       <rect width="160" height="80" fill="#051023"/><rect width="93" height="80" fill="#3d7cf7"/>
       <rect x="95" width="65" height="32.5" fill="#264c92"/><rect x="95" y="34" width="65" height="46" fill="#16223b"/>
-      ${digit(num[0], 21.5)}${digit(num[1], 68.6)}
+      ${digit(num[0], 26)}${digit(num[1], 66)}
       <g transform="translate(106.4 7.1) scale(0.549 0.533) translate(-372.2 -509.5)"><g fill="none" stroke="#e8f2fd" stroke-width="5" stroke-linecap="round"><path d="M379,512C375,520 374.667,528.333 378,537M392,519C390.667,523 390.667,526.667 392,530M429,519C430.333,523 430.333,526.667 429,530M443,512C447,520 447.333,528.333 444,537"/></g>
         <circle cx="410" cy="525" r="2.8" fill="#e8f2fd"/></g>
       <path d="${pixelPath(nm.slice(0, 5), 98, 38.5, 2, { descend: true })}${pixelPath(nm.slice(5, 10), 98, 59, 2, { descend: true })}" fill="#eef3fb"/>
