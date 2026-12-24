@@ -32,6 +32,44 @@ const spoken = (t) => t.replace(/(\d)MS\b/, "$1 ms").replace(/(\d)S\b/, "$1 s").
 // Panels in reading order of the wide layout: Main, Wet, Grain / Color / Mod, Loop, Reverb (styles.css places them)
 const PANEL_ORDER = [0, 1, 2, 4, 3, 5, 6];
 
+// What each control does, as the Dreamcatcher manual puts it (site/content/docs/firmwares/dreamcatcher.md).
+// Shown as the control's tooltip. Keyed by the item key in dcformat.js.
+const HELP = {
+  mix: "Blend dry and wet; the middle gives both at full level",
+  clock: "Set the engine's sample rate, from 1.4 to 44 kHz in musical steps",
+  sync: "Choose FREE timing or SYNC to the BPM tempo",
+  bpm: "Set tempo from 40 to 240 beats per minute",
+  volume: "Set output level",
+  time: "Set delay time: 4 ms to 1.16 s at 44 kHz, or up to 37 s at lower CLOCK values",
+  smear: "Blend distinct echoes into dense reverb through diffusion and feedback",
+  tone: "Darken each repeat; OPEN removes that darkening",
+  chance: "Set how often sound enters or feeds back through the delay",
+  glitch: "Set delay-clock speed or let the LFO choose it at random",
+  grain: "Set slice length: 6 to 186 ms at 44 kHz; with SYNC, 1/64 to 1/16 note",
+  pitch: "Set the chance that a grain shifts to an interval in SCALE",
+  scale: "Choose OCT UP, OCT DN, OCTAVES, 5TH+OCT or HARMONY",
+  reverse: "Set the chance that a grain plays in reverse",
+  stutter: "Set the chance that a grain repeats the one before it",
+  rate: "Set LFO speed: 0.05 to 12 Hz; with SYNC, 1/32 note to 4 bars per cycle",
+  depth: "Set the amount of modulation",
+  shape: "Choose SINE, SQUARE, RAMP, SAW, RND SIN, RND SQR or ENV",
+  modType: "Apply TREMOLO (volume changes) or VIBRATO (pitch changes) to the wet signal",
+  dissolve: "Below noon, reduce sample rate (LOFI); at noon, CLEAN; above noon, reverse at full, ½, ¼ or ⅛ speed",
+  filter: "Below noon, low-pass from 150 Hz to 13 kHz; at noon, OPEN; above noon, high-pass from 20 Hz to 2.5 kHz",
+  loopMode: "Choose TAPE or STRETCH",
+  length: "Set loop length in TAPE mode or slice length in STRETCH mode",
+  motion: "Set tape speed and direction, or how fast the slices move",
+  loopLevel: "Set the loop's level and how much it feeds the effects",
+  fade: "Set how much old sound remains on each overdub pass: REPLACE to 100%",
+  route: "Process IN (guitar), IN+LOOP or LOOP in the wet channel",
+  reverbDecay: "Set tail length from 0.3 to 27 s; HOLD sustains the tail and blocks new input",
+  reverbMix: "Blend from no reverb, through effect plus reverb at the middle, to reverb alone",
+  reverbSize: "Change room size from a room to a large hall",
+  reverbPredelay: "Wait 0 to 200 ms before reverb starts",
+  reverbMod: "Add slow pitch drift to the tail",
+  reverbShimmer: "Feed an octave-up copy of the tail back into the reverb",
+};
+
 // A knob: a 270-degree arc from 7 to 5 o'clock, the value's part in the section's colour, a pointer.
 const R = 21, CIRC = 2 * Math.PI * R, SWEEP = 0.75;
 const frac = (it, x) => (it.n > 1 ? (x - it.lo) / (it.n - 1) : 0);
@@ -42,16 +80,16 @@ const pointer = (f) => -135 + 270 * f;
 
 function control(ctx, it) {
   const { esc } = ctx, v = L.vals, x = v[idx(it.key)];
-  const name = nice(it, v), t = valueText(it.key, x, v);
+  const name = nice(it, v), t = valueText(it.key, x, v), help = HELP[it.key] || "";
   if (it.choices && it.n === 2) {                      // a two-way toggle
-    return `<div class="dck dck-toggle" data-dc="${it.key}"><div class="seg" role="radiogroup" aria-label="${esc(aname(it, v))}">${it.choices.map((c, i) =>
+    return `<div class="dck dck-toggle" data-dc="${it.key}"${help ? ` title="${esc(help)}"` : ""}><div class="seg" role="radiogroup" aria-label="${esc(aname(it, v))}">${it.choices.map((c, i) =>
       `<button type="button" role="radio" aria-checked="${i === x}" tabindex="${i === x ? 0 : -1}" data-val="${i}">${esc(cap(c))}</button>`).join("")}</div>
       <span class="dck-name">${esc(name)}</span></div>`;
   }
   const f = frac(it, x);
   return `<div class="dck" data-dc="${it.key}">
     <div class="dck-knob" role="slider" tabindex="0" aria-label="${esc(aname(it, v))}" aria-valuemin="${it.lo}" aria-valuemax="${it.lo + it.n - 1}"
-      aria-valuenow="${x}" aria-valuetext="${esc(spoken(t))}" title="Drag or scroll to turn. Double-click to reset.">
+      aria-valuenow="${x}" aria-valuetext="${esc(spoken(t))}" title="${esc(help ? `${help} — Drag or scroll to turn, double-click to reset.` : "Drag or scroll to turn. Double-click to reset.")}">
       <svg viewBox="0 0 56 56" aria-hidden="true">
         <circle class="dck-track" cx="28" cy="28" r="${R}" stroke-dasharray="${knobArc(1)}" transform="rotate(135 28 28)"/>
         <circle class="dck-val" cx="28" cy="28" r="${R}" stroke-dasharray="${knobArc(f)}" transform="rotate(135 28 28)"/>

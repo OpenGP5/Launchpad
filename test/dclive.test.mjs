@@ -95,6 +95,15 @@ test("no live settings on older platforms or other firmwares", async () => {
   assert.deepEqual(await paramsRead(l2, 0, 1), []);
 });
 
+test("every live control has a manual tooltip (dclive.js HELP covers ITEMS)", () => {
+  const src = readFileSync(new URL("../src/views/dclive.js", import.meta.url), "utf8");
+  const block = src.match(/const HELP = \{([\s\S]*?)\n\};/);
+  assert.ok(block, "HELP map found in dclive.js");
+  const keys = new Set([...block[1].matchAll(/^\s*([A-Za-z]+):/gm)].map((m) => m[1]));
+  for (const it of ITEMS) assert.ok(keys.has(it.key), `no tooltip for ${it.key}`);
+  assert.equal(keys.size, ITEMS.length, `${keys.size} tooltips for ${ITEMS.length} controls: no stray or duplicate keys`);
+});
+
 test("sync note values match the pedal's (Dreamcatcher's presets_test.c: the same cases)", () => {
   const v = DC.DEFAULTS.slice(); v[DC.ID.sync] = 1; v[DC.ID.bpm] = 120; v[DC.ID.clock] = 10;
   assert.equal(valueText("time", 0, v), "1/32");
